@@ -50,6 +50,8 @@ data/*.db-journal
 tmp/*
 logs/*
 *.log
+config/setting.toml
+logs.txt
 
 # Docker
 Dockerfile

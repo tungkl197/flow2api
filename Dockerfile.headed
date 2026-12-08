@@ -12,7 +12,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         fluxbox \
+        novnc \
+        websockify \
         x11-utils \
+        x11vnc \
         xauth \
         xvfb \
     && rm -rf /var/lib/apt/lists/*

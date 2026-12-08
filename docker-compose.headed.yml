@@ -10,6 +10,8 @@ services:
     container_name: flow2api-headed
     ports:
       - "8000:8000"
+      # noVNC: 浏览器登录添加账号时，在你自己的浏览器里远程操作容器内的登录窗口
+      - "6080:6080"
     volumes:
       - ./data:/app/data
       - ./tmp:/app/tmp

@@ -1,6 +1,7 @@
 """Admin API routes"""
 
 import asyncio
+import os
 import hashlib
 import importlib
 import sys
@@ -42,7 +43,10 @@ from ..core.monitoring import build_public_health_snapshot
 from ..services.token_manager import TokenManager
 from ..services.proxy_manager import ProxyManager
 from ..services.concurrency_manager import ConcurrencyManager
-from ..services.browser_login_service import browser_login_service
+from ..services.browser_login_service import (
+    _is_in_container,
+    browser_login_service,
+)
 
 try:
     import httpx
@@ -1496,6 +1500,10 @@ async def import_tokens(
 
 
 def _resolve_local_callback_base_url(request: Request) -> str:
+    if _is_in_container():
+        # The login browser runs inside the container, so call the app on its
+        # internal port rather than the host-mapped port seen by the client.
+        return f"http://127.0.0.1:{int(config.server_port or 8000)}"
     port = request.url.port
     if not port:
         host_header = (request.headers.get("host") or "").strip()
@@ -1532,24 +1540,46 @@ async def start_browser_login(
             except Exception:
                 proxy_url = None
         api_base_url = _resolve_local_callback_base_url(request)
-        return await browser_login_service.start_session(
+        result = await browser_login_service.start_session(
             api_base_url=api_base_url,
             proxy_url=proxy_url,
         )
+        return _attach_remote_viewer_url(result, request)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _attach_remote_viewer_url(result: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    """Add a noVNC URL so the user can sign in from their own browser."""
+    viewer = result.get("remote_viewer")
+    if not viewer:
+        return result
+    host = (
+        os.environ.get("LOGIN_NOVNC_PUBLIC_HOST", "").strip()
+        or request.url.hostname
+        or "127.0.0.1"
+    )
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port = int(viewer.get("port") or 6080)
+    result["remote_viewer_url"] = (
+        f"http://{host}:{port}/vnc.html?autoconnect=1&resize=scale"
+        f"&reconnect=1&password={viewer.get('password', '')}"
+    )
+    result.pop("remote_viewer", None)
+    return result
+
+
 @router.get("/api/tokens/browser-login/status/{session_id}")
 async def get_browser_login_status(
-    session_id: str, token: str = Depends(verify_admin_token)
+    session_id: str, request: Request, token: str = Depends(verify_admin_token)
 ):
     """Poll status of an active browser login session."""
     _ = token
     status = await browser_login_service.get_session_status(session_id)
     if status is None:
         raise HTTPException(status_code=404, detail="登录会话不存在或已过期")
-    return status
+    return _attach_remote_viewer_url(status, request)
 
 
 @router.post("/api/tokens/browser-login/cancel/{session_id}")

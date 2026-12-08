@@ -91,7 +91,7 @@ docker-compose -f docker-compose.proxy.yml logs -f
 
 > 适用于你有虚拟化桌面需求、希望在容器里启用有头浏览器打码的场景。  
 > 该模式默认启动 `Xvfb + Fluxbox` 实现容器内部可视化，并设置 `ALLOW_DOCKER_HEADED_CAPTCHA=true`。  
-> 仅开放应用端口，不提供任何远程桌面连接端口。
+> 开放应用端口 `8000` 与 noVNC 端口 `6080`：在管理页点击“浏览器登录添加账号”时，容器会临时启动 `x11vnc + noVNC`（每次随机密码，登录结束即关闭），并在你自己的浏览器中打开远程登录窗口，无需在本机安装任何东西。`6080` 请仅在可信网络开放。
 > `personal` 内置浏览器现在默认按有头模式启动；如需临时切回无头，可额外设置环境变量 `PERSONAL_BROWSER_HEADLESS=true`。
 
 ```bash

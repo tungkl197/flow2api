@@ -174,6 +174,56 @@ class BrowserLoginTests(unittest.IsolatedAsyncioTestCase):
             p.stop()
         self.temp_dir.cleanup()
 
+    async def test_container_login_starts_remote_viewer_and_returns_novnc_url(self):
+        with patch(
+            "src.services.browser_login_service._use_remote_viewer",
+            return_value=True,
+        ), patch(
+            "src.services.browser_login_service._remote_viewer_unavailable_reason",
+            return_value="",
+        ), patch(
+            "src.services.browser_login_service.find_novnc_web_dir",
+            return_value="/usr/share/novnc",
+        ), patch.object(admin, "_is_in_container", return_value=True):
+            resp = await self.client.post("/api/tokens/browser-login/start", json={})
+            self.assertEqual(resp.status_code, 200, resp.text)
+            data = resp.json()
+            url = data["remote_viewer_url"]
+            self.assertTrue(url.startswith("http://127.0.0.1:6080/vnc.html?"))
+            self.assertIn("autoconnect=1", url)
+            self.assertIn("password=", url)
+            self.assertNotIn("remote_viewer", data)
+
+            # x11vnc + websockify + browser were spawned.
+            names = [Path(p.args[0]).name for p in self.created_procs]
+            self.assertEqual(names[:2], ["x11vnc", "websockify"])
+            browser_args = self.created_procs[2].args
+            self.assertIn("--disable-dev-shm-usage", browser_args)
+
+            status_resp = await self.client.get(
+                f"/api/tokens/browser-login/status/{data['session_id']}"
+            )
+            self.assertIn("remote_viewer_url", status_resp.json())
+
+            cancel_resp = await self.client.post(
+                f"/api/tokens/browser-login/cancel/{data['session_id']}", json={}
+            )
+            self.assertEqual(cancel_resp.status_code, 200)
+            await asyncio.sleep(0.1)
+            self.assertTrue(all(p.killed for p in self.created_procs))
+
+    async def test_container_without_viewer_components_returns_actionable_error(self):
+        with patch(
+            "src.services.browser_login_service._use_remote_viewer",
+            return_value=True,
+        ), patch(
+            "src.services.browser_login_service._remote_viewer_unavailable_reason",
+            return_value="missing x11vnc",
+        ):
+            resp = await self.client.post("/api/tokens/browser-login/start", json={})
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(self.created_procs, [])
+
     def test_extension_manifest_and_files_exist(self):
         manifest_path = LOGIN_EXTENSION_SOURCE_DIR / "manifest.json"
         bg_path = LOGIN_EXTENSION_SOURCE_DIR / "background.js"

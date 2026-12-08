@@ -28,13 +28,20 @@ DEFAULT_LOGIN_TIMEOUT_SECONDS = 300
 DEFAULT_REFRESH_INTERVAL_MINUTES = 120
 
 
-def _is_headless_docker_blocked() -> bool:
-    in_docker = (
+def _is_in_container() -> bool:
+    return (
         os.path.exists("/.dockerenv")
         or bool(os.environ.get("DOCKER_CONTAINER"))
         or bool(os.environ.get("KUBERNETES_SERVICE_HOST"))
     )
-    if not in_docker:
+
+
+def _use_remote_viewer() -> bool:
+    return _is_in_container() and os.name != "nt"
+
+
+def _is_headless_docker_blocked() -> bool:
+    if not _is_in_container():
         return False
     if os.name != "nt" and os.environ.get("DISPLAY"):
         return False
@@ -43,6 +50,43 @@ def _is_headless_docker_blocked() -> bool:
     )
     return allow_flag.strip().lower() not in {"1", "true", "yes", "on"}
 
+
+_NOVNC_WEB_DIR_CANDIDATES = (
+    "/usr/share/novnc",
+    "/opt/novnc",
+)
+
+
+def find_novnc_web_dir() -> str:
+    configured = os.environ.get("NOVNC_WEB_DIR", "").strip()
+    candidates = ([configured] if configured else []) + list(_NOVNC_WEB_DIR_CANDIDATES)
+    for path in candidates:
+        if path and (Path(path) / "vnc.html").is_file():
+            return str(Path(path))
+    return ""
+
+
+def get_remote_viewer_ws_port() -> int:
+    try:
+        return int(os.environ.get("LOGIN_NOVNC_PORT", "6080"))
+    except ValueError:
+        return 6080
+
+
+def get_remote_viewer_public_port() -> int:
+    try:
+        return int(os.environ.get("LOGIN_NOVNC_PUBLIC_PORT", "") or get_remote_viewer_ws_port())
+    except ValueError:
+        return get_remote_viewer_ws_port()
+
+
+def _remote_viewer_unavailable_reason() -> str:
+    """Return an empty string when the in-container remote login viewer can run."""
+    if not os.environ.get("DISPLAY"):
+        return "容器内没有可用的虚拟显示器，请使用 docker-compose.headed.yml 重新构建并启动容器"
+    if not shutil.which("x11vnc") or not shutil.which("websockify") or not find_novnc_web_dir():
+        return "容器镜像缺少远程登录组件 (x11vnc / noVNC)，请使用 docker-compose.headed.yml 重新构建镜像"
+    return ""
 
 def _candidate_playwright_roots() -> List[Path]:
     roots: List[Path] = []
@@ -160,6 +204,9 @@ class BrowserLoginSession:
     timeout_seconds: int = DEFAULT_LOGIN_TIMEOUT_SECONDS
     process: Optional[subprocess.Popen] = None
     browser_closed_detected_at: Optional[float] = None
+    viewer_processes: List[subprocess.Popen] = field(default_factory=list)
+    viewer_password: str = ""
+    viewer_ws_port: int = 0
 
 
 class BrowserLoginService:
@@ -243,6 +290,10 @@ class BrowserLoginService:
         session.process = None
         if proc is not None:
             await asyncio.to_thread(self._terminate_process_sync, proc)
+        viewer_procs = list(session.viewer_processes)
+        session.viewer_processes = []
+        for viewer_proc in viewer_procs:
+            await asyncio.to_thread(self._terminate_process_sync, viewer_proc)
         if session.workspace_dir:
             await asyncio.to_thread(
                 self._remove_dir_with_retries_sync, session.workspace_dir
@@ -265,7 +316,14 @@ class BrowserLoginService:
         api_base_url: str,
         proxy_url: Optional[str] = None,
     ) -> Dict[str, Any]:
-        if _is_headless_docker_blocked():
+        # In a container the login browser is rendered on a virtual display and
+        # streamed to the user's own browser through noVNC (no local setup needed).
+        remote_mode = _use_remote_viewer()
+        if remote_mode:
+            reason = _remote_viewer_unavailable_reason()
+            if reason:
+                raise RuntimeError(reason)
+        elif _is_headless_docker_blocked():
             raise RuntimeError(
                 "当前运行在无界面的容器环境中，无法打开本地登录浏览器"
             )
@@ -287,7 +345,11 @@ class BrowserLoginService:
             for stale in stale_sessions:
                 stale.status = "cancelled"
                 stale.error = "已开启新的登录窗口"
-                asyncio.create_task(self._cleanup_session_resources(stale))
+                if remote_mode:
+                    # Free the viewer ports before starting the new session.
+                    await self._cleanup_session_resources(stale)
+                else:
+                    asyncio.create_task(self._cleanup_session_resources(stale))
 
             session_id = secrets.token_urlsafe(18)
             secret = secrets.token_urlsafe(32)
@@ -315,7 +377,32 @@ class BrowserLoginService:
             if clean_proxy and "@" not in clean_proxy:
                 args.append(f"--proxy-server={clean_proxy}")
 
+            if remote_mode:
+                if hasattr(os, "geteuid") and os.geteuid() == 0:
+                    args.append("--no-sandbox")
+                args.extend(
+                    [
+                        "--disable-dev-shm-usage",
+                        "--window-position=0,0",
+                        "--start-maximized",
+                    ]
+                )
+
             args.append(DEFAULT_LOGIN_URL)
+
+            viewer_procs: List[subprocess.Popen] = []
+            viewer_password = ""
+            viewer_ws_port = 0
+            if remote_mode:
+                try:
+                    viewer_procs, viewer_password, viewer_ws_port = (
+                        await self._start_remote_viewer()
+                    )
+                except Exception:
+                    await asyncio.to_thread(
+                        self._remove_dir_with_retries_sync, workspace_dir
+                    )
+                    raise
 
             try:
                 proc = subprocess.Popen(
@@ -324,6 +411,8 @@ class BrowserLoginService:
                     stderr=subprocess.DEVNULL,
                 )
             except Exception as exc:
+                for viewer_proc in viewer_procs:
+                    await asyncio.to_thread(self._terminate_process_sync, viewer_proc)
                 await asyncio.to_thread(
                     self._remove_dir_with_retries_sync, workspace_dir
                 )
@@ -331,6 +420,8 @@ class BrowserLoginService:
 
             await asyncio.sleep(0.35)
             if proc.poll() is not None:
+                for viewer_proc in viewer_procs:
+                    await asyncio.to_thread(self._terminate_process_sync, viewer_proc)
                 await asyncio.to_thread(
                     self._remove_dir_with_retries_sync, workspace_dir
                 )
@@ -344,6 +435,9 @@ class BrowserLoginService:
                 api_base_url=api_base_url,
                 workspace_dir=workspace_dir,
                 process=proc,
+                viewer_processes=viewer_procs,
+                viewer_password=viewer_password,
+                viewer_ws_port=viewer_ws_port,
             )
             self._sessions[session_id] = session
             print(
@@ -355,8 +449,72 @@ class BrowserLoginService:
 
             return self._serialize_session(session)
 
+    async def _start_remote_viewer(self) -> tuple[List[subprocess.Popen], str, int]:
+        """Expose the container's virtual display through x11vnc + noVNC."""
+        alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        # The classic VNC password is limited to 8 characters.
+        password = "".join(secrets.choice(alphabet) for _ in range(8))
+        display = os.environ.get("DISPLAY", ":99")
+        ws_port = get_remote_viewer_ws_port()
+        vnc_port = int(os.environ.get("LOGIN_VNC_PORT", "5900") or 5900)
+        web_dir = find_novnc_web_dir()
+
+        procs: List[subprocess.Popen] = []
+        try:
+            procs.append(
+                subprocess.Popen(
+                    [
+                        "x11vnc",
+                        "-display",
+                        display,
+                        "-rfbport",
+                        str(vnc_port),
+                        "-localhost",
+                        "-passwd",
+                        password,
+                        "-forever",
+                        "-shared",
+                        "-noxdamage",
+                        "-quiet",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            )
+            procs.append(
+                subprocess.Popen(
+                    [
+                        "websockify",
+                        "--web",
+                        web_dir,
+                        str(ws_port),
+                        f"127.0.0.1:{vnc_port}",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            )
+            await asyncio.sleep(0.8)
+            for viewer_proc in procs:
+                if viewer_proc.poll() is not None:
+                    raise RuntimeError(
+                        f"远程登录组件启动失败 (code={viewer_proc.returncode})，请检查端口 {ws_port}/{vnc_port} 是否被占用"
+                    )
+        except Exception:
+            for viewer_proc in procs:
+                await asyncio.to_thread(self._terminate_process_sync, viewer_proc)
+            raise
+        return procs, password, ws_port
+
     def _serialize_session(self, session: BrowserLoginSession) -> Dict[str, Any]:
+        remote_viewer = None
+        if session.viewer_ws_port and session.status in {"waiting_login", "saving"}:
+            remote_viewer = {
+                "port": get_remote_viewer_public_port(),
+                "password": session.viewer_password,
+            }
         return {
+            "remote_viewer": remote_viewer,
             "success": True,
             "session_id": session.session_id,
             "status": session.status,
