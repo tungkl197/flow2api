@@ -242,6 +242,9 @@ async def lifespan(app: FastAPI):
     except asyncio.CancelledError:
         pass
     await token_manager.stop_protocol_refresher()
+    from .services.browser_login_service import browser_login_service
+
+    await browser_login_service.shutdown()
     # Close browser if initialized
     if browser_service:
         await browser_service.close()

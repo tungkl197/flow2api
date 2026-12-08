@@ -20,8 +20,10 @@ from ..core.logger import debug_logger
 # 简化模型名 → 基础模型名前缀 的映射
 # ──────────────────────────────────────────────
 IMAGE_BASE_MODELS = {
-    # Gemini 3.0 Pro (GEM_PIX_2)
+    # Nano Banana Pro / Gemini 3.0 Pro (GEM_PIX_2)
     "gemini-3.0-pro-image": "gemini-3.0-pro-image",
+    "nano-banana-pro": "gemini-3.0-pro-image",
+    "nano_banana_pro": "gemini-3.0-pro-image",
     # Nano Banana 2.1, with the existing Gemini 3.1 alias retained.
     "gemini-3.1-flash-image": "gemini-3.1-flash-image",
     "gemini-3.1-flash-lite-image": "gemini-3.1-flash-lite-image",

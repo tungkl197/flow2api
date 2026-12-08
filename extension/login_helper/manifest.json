@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Flow2API Login Sync",
+  "version": "1.0.1",
+  "description": "Sync signed-in Google Flow account session to local Flow2API.",
+  "permissions": [
+    "cookies",
+    "tabs",
+    "scripting",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

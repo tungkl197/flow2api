@@ -200,7 +200,19 @@
     "分数测试失败: {error}": "分数测试失败: {error}",
     "Google Cookie 验证失败：{error}": "Google Cookie 验证失败：{error}",
     "Failed to update token: {error}": "更新 Token 失败: {error}",
-    "Failed to add token: {error}": "添加 Token 失败: {error}"
+    "Failed to add token: {error}": "添加 Token 失败: {error}",
+    "当前运行在无界面的容器环境中，无法打开本地登录浏览器": "当前运行在无界面的容器环境中，无法打开本地登录浏览器",
+    "未找到可用的 Chromium 浏览器，请先运行 python -m playwright install chromium": "未找到可用的 Chromium 浏览器，请先运行 python -m playwright install chromium",
+    "登录会话不存在或已过期": "登录会话不存在或已过期",
+    "无效的登录会话凭证": "无效的登录会话凭证",
+    "仅允许本机浏览器回调": "仅允许本机浏览器回调",
+    "登录超时，请重新点击登录重试": "登录超时，请重新点击登录重试",
+    "浏览器已关闭，未完成账号登录": "浏览器已关闭，未完成账号登录",
+    "已取消浏览器登录": "已取消浏览器登录",
+    "未获取到有效的 Google Cookies": "未获取到有效的 Google Cookies",
+    "未能识别登录的 Google 账号邮箱": "未能识别登录的 Google 账号邮箱",
+    "账号添加成功: {0}": "账号添加成功: {0}",
+    "账号已更新: {0}": "账号已更新: {0}"
   },
   "en": {
     "旧版本的邮箱不匹配报错直接丢弃，不再回显给前端。": "Discard legacy email-mismatch errors instead of returning them to the frontend.",
@@ -403,6 +415,18 @@
     "分数测试失败: {error}": "Score test failed: {error}",
     "Google Cookie 验证失败：{error}": "Google Cookie validation failed: {error}",
     "Failed to update token: {error}": "Failed to update token: {error}",
-    "Failed to add token: {error}": "Failed to add token: {error}"
+    "Failed to add token: {error}": "Failed to add token: {error}",
+    "当前运行在无界面的容器环境中，无法打开本地登录浏览器": "Cannot open a local login browser in a headless container environment",
+    "未找到可用的 Chromium 浏览器，请先运行 python -m playwright install chromium": "No compatible Chromium browser found. Please run: python -m playwright install chromium",
+    "登录会话不存在或已过期": "Login session does not exist or has expired",
+    "无效的登录会话凭证": "Invalid login session credential",
+    "仅允许本机浏览器回调": "Only local browser callbacks are allowed",
+    "登录超时，请重新点击登录重试": "Sign-in timed out. Please click Login to try again.",
+    "浏览器已关闭，未完成账号登录": "Browser was closed before sign-in completed",
+    "已取消浏览器登录": "Browser sign-in cancelled",
+    "未获取到有效的 Google Cookies": "Failed to capture valid Google cookies",
+    "未能识别登录的 Google 账号邮箱": "Could not detect the signed-in Google account email",
+    "账号添加成功: {0}": "Account added successfully: {0}",
+    "账号已更新: {0}": "Account updated successfully: {0}"
   }
 }

@@ -208,7 +208,7 @@ function classifyModel(modelId) {
 const MODEL_CATEGORIES = {
   "Gemini 3.1 Flash 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.1-flash-image") },
   "Nano Banana 2 Lite 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.1-flash-lite-image") },
-  "Gemini 3.0 Pro 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.0-pro-image") },
+  "Nano Banana Pro 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.0-pro-image") },
   "Veo 3.1 文生视频 (T2V)": { filter: m => classifyModel(m) === "t2v" },
   "Veo 3.1 图生视频 (I2V)": { filter: m => classifyModel(m) === "i2v" },
   "Veo 3.1 多图视频 (R2V)": { filter: m => classifyModel(m) === "r2v" },
@@ -220,7 +220,7 @@ const MODEL_CATEGORIES = {
 const FALLBACK_MODELS = {
   "gemini-3.1-flash-image": "Image generation (alias) - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
   "gemini-3.1-flash-lite-image": "Nano Banana 2 Lite - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
-  "gemini-3.0-pro-image": "Image generation (alias) - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
+  "gemini-3.0-pro-image": "Nano Banana Pro - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
   "veo_3_1_t2v_fast": "Video generation (alias) - supports landscape/portrait via generationConfig",
   "veo_3_1_t2v_fast_4s": "Video generation (alias) - 4s, supports landscape/portrait via generationConfig",
   "veo_3_1_t2v_fast_landscape_4s": "Video generation - fast 4s landscape",

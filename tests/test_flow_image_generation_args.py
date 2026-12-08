@@ -91,6 +91,26 @@ class FlowClientImageGenerationArgumentTests(unittest.TestCase):
                 self.assertIsNone(request[2])
                 self.assertEqual(len(request), 14)
 
+    def test_base_image_input_uses_edit_enum(self):
+        argument = self.client._build_frontend_image_generation_argument(
+            project_id=PROJECT_ID,
+            prompt="replace poster title",
+            model_name="GEM_PIX_2",
+            aspect_ratio="IMAGE_ASPECT_RATIO_LANDSCAPE",
+            recaptcha_token="recaptcha-token",
+            session_id="session-id",
+            image_inputs=[
+                {
+                    "name": MEDIA_ID,
+                    "imageInputType": "IMAGE_INPUT_TYPE_BASE_IMAGE",
+                }
+            ],
+        )
+        request = argument[1][0]
+        self.assertEqual(request[2], [[MEDIA_ID, None, None, None, 2]])
+        self.assertEqual(len(request), 15)
+        self.assertEqual(request[14:], [4])
+
 
 if __name__ == "__main__":
     unittest.main()

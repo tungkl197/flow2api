@@ -1989,6 +1989,7 @@ class _FlowClientBase(FlowFrontendMixin):
                             aspect_ratio=aspect_ratio,
                             recaptcha_token=recaptcha_token,
                             session_id=str(uuid.uuid4()).upper(),
+                            image_inputs=image_inputs,
                         ),
                         cookie_header="",
                         timeout=max(config.flow_image_request_timeout, 90),

@@ -209,18 +209,31 @@ class FlowFrontendMixin:
         session_id: str,
         image_inputs: Optional[List[Dict[str, Any]]] = None,
     ) -> List[Any]:
-        reference_media_ids = [
-            str(image_input.get("name") or image_input.get("mediaId") or "").strip()
-            for image_input in image_inputs or []
-            if isinstance(image_input, dict)
-        ]
-        reference_media_ids = [item for item in reference_media_ids if item]
+        # slot 5 of each input is an enum: 1 = reference image (style/content
+        # hint), 2 = base image (the image Flow edits in place). Verified from
+        # the Flow web bundle (_.pJb) and an image generated from the web UI.
+        normalized_inputs: List[List[Any]] = []
+        for image_input in image_inputs or []:
+            if not isinstance(image_input, dict):
+                continue
+            media_id = str(
+                image_input.get("name") or image_input.get("mediaId") or ""
+            ).strip()
+            if not media_id:
+                continue
+            raw_type = str(image_input.get("imageInputType") or "").strip().upper()
+            if raw_type in {"IMAGE_INPUT_TYPE_BASE_IMAGE", "BASE_IMAGE", "2"}:
+                input_type_enum = 2
+            else:
+                input_type_enum = 1
+            normalized_inputs.append([media_id, None, None, None, input_type_enum])
+
         client_context = self._frontend_project_context(project_id, recaptcha_token)
         seed = random.randint(1, 2147483647)
         request: List[Any] = [
             None,
             None,
-            [[media_id, None, None, None, 1] for media_id in reference_media_ids] or None,
+            normalized_inputs or None,
             seed,
             self._map_frontend_image_aspect_ratio(aspect_ratio),
             model_name,
@@ -233,7 +246,7 @@ class FlowFrontendMixin:
             session_id,
             str(uuid.uuid4()).upper(),
         ]
-        if reference_media_ids:
+        if normalized_inputs:
             request.append(4)
         return [
             None,

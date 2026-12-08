@@ -126,6 +126,14 @@
                             </svg>
                             <span class="text-sm font-medium"><span data-i18n="导入">导入</span></span>
                         </button>
+                        <button id="browserLoginBtn" onclick="startBrowserLogin()" class="inline-flex items-center justify-center rounded-md bg-indigo-600 text-white hover:bg-indigo-700 h-8 px-3" title="通过浏览器登录自动添加账号" data-i18n-title="通过浏览器登录自动添加账号">
+                            <svg class="h-4 w-4 mr-2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                                <polyline points="10 17 15 12 10 7"/>
+                                <line x1="15" y1="12" x2="3" y2="12"/>
+                            </svg>
+                            <span class="text-sm font-medium"><span data-i18n="登录添加">登录添加</span></span>
+                        </button>
                         <button onclick="openAddModal()" class="inline-flex items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 h-8 px-3">
                             <svg class="h-4 w-4 mr-2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <line x1="12" y1="5" x2="12" y2="19"/>
@@ -707,6 +715,15 @@
                 </button>
             </div>
             <div class="p-5 space-y-4 max-h-[calc(100vh-200px)] overflow-y-auto">
+                <div class="flex items-center justify-between gap-3 rounded-md border border-indigo-200 bg-indigo-50/70 p-3">
+                    <div class="text-xs text-indigo-900">
+                        <div class="font-medium"><span data-i18n="一键浏览器登录">一键浏览器登录</span></div>
+                        <div class="text-indigo-700 mt-0.5"><span data-i18n="打开浏览器完成 Google 登录，自动提取 Cookie 和账号并填入默认配置">打开浏览器完成 Google 登录，自动提取 Cookie 和账号并填入默认配置</span></div>
+                    </div>
+                    <button type="button" onclick="closeAddModal();startBrowserLogin()" class="inline-flex shrink-0 items-center justify-center rounded-md bg-indigo-600 text-white hover:bg-indigo-700 h-8 px-3 text-xs font-medium">
+                        <span data-i18n="登录添加">登录添加</span>
+                    </button>
+                </div>
                 <!-- Current Flow credentials -->
                 <div class="space-y-2">
                     <label class="text-sm font-medium">Google Cookies <span class="text-red-500">*</span></label>
@@ -949,11 +966,43 @@
         </div>
     </div>
 
+    <!-- 浏览器登录模态框 -->
+    <div id="browserLoginModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div class="bg-background rounded-lg border border-border w-full max-w-md shadow-xl">
+            <div class="flex items-center justify-between p-5 border-b border-border">
+                <h3 class="text-lg font-semibold"><span data-i18n="浏览器登录添加账号">浏览器登录添加账号</span></h3>
+                <button onclick="cancelBrowserLogin()" class="text-muted-foreground hover:text-foreground">
+                    <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex items-start gap-3">
+                    <svg class="animate-spin h-6 w-6 text-indigo-600 shrink-0 mt-0.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <div class="space-y-1.5">
+                        <p id="browserLoginStatusTitle" class="text-sm font-semibold text-foreground"><span data-i18n="正在启动登录浏览器...">正在启动登录浏览器...</span></p>
+                        <p id="browserLoginStatusDesc" class="text-xs text-muted-foreground leading-relaxed"><span data-i18n="请在弹出的浏览器窗口中登录 Google Flow 账号。登录成功后扩展会自动提取 Cookie 与账号信息、添加到列表并关闭浏览器。">请在弹出的浏览器窗口中登录 Google Flow 账号。登录成功后扩展会自动提取 Cookie 与账号信息、添加到列表并关闭浏览器。</span></p>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-3 p-4 border-t border-border">
+                <button onclick="cancelBrowserLogin()" class="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-9 px-4 text-sm"><span data-i18n="取消登录">取消登录</span></button>
+            </div>
+        </div>
+    </div>
+
     <script>
     I18n.ready.then(() => {
 
         let allTokens=[];
         let proxyTestResultState=null;
+        let activeBrowserLoginSessionId=null;
+        let browserLoginPollTimer=null;
         const $=(id)=>document.getElementById(id),
         apiRequest=async(url,opts={})=>{const headers={...I18n.headers(),...opts.headers};if(!headers['Content-Type'])headers['Content-Type']='application/json';const r=await fetch(url,{credentials:'include',...opts,headers});return r.status===401?(location.href='/login',null):r},
         loadStats=async()=>{try{const r=await apiRequest('/api/stats');if(!r)return;const d=await r.json();I18n.setRawText($('statTotal'), d.total_tokens||0);I18n.setRawText($('statActive'), d.active_tokens||0);I18n.setRawText($('statImages'), (d.today_images||0)+'/'+(d.total_images||0));I18n.setRawText($('statVideos'), (d.today_videos||0)+'/'+(d.total_videos||0));I18n.setRawText($('statErrors'), (d.today_errors||0)+'/'+(d.total_errors||0))}catch(e){console.error(I18n.t("加载统计失败:"),e)}},
@@ -972,6 +1021,10 @@
         refreshTokenAT=async(id)=>{try{showToast(I18n.t("正在更新AT..."),'info');const r=await apiRequest(`/api/tokens/${id}/refresh-at`,{method:'POST'});if(!r)return;const d=await r.json();if(d.success){const expiresDate=d.token.at_expires?new Date(d.token.at_expires):null;const expiresStr=expiresDate?expiresDate.toLocaleString(I18n.locale, {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).replace(/\//g,'-'):I18n.t("未知");showToast(I18n.t("AT更新成功! 新过期时间: {0}", {"0": (expiresStr)}),'success');await refreshTokens()}else{showToast(I18n.t("更新失败: {error}", {error: (d.detail||I18n.t("未知错误"))}),'error')}}catch(e){showToast(I18n.t("更新失败: {error}", {error: (e.message)}),'error')}},
         refreshTokens=async()=>{await loadTokens();await loadStats()},
         openAddModal=()=>$('addModal').classList.remove('hidden'),
+        stopBrowserLoginPolling=()=>{if(browserLoginPollTimer){clearInterval(browserLoginPollTimer);browserLoginPollTimer=null}},
+        pollBrowserLoginStatus=async()=>{if(!activeBrowserLoginSessionId)return;try{const r=await apiRequest(`/api/tokens/browser-login/status/${encodeURIComponent(activeBrowserLoginSessionId)}`);if(!r)return;const d=await r.json();if(!r.ok){stopBrowserLoginPolling();activeBrowserLoginSessionId=null;$('browserLoginModal').classList.add('hidden');showToast(I18n.t("登录失败: {error}",{error:(d.detail||d.error||I18n.t("未知错误"))}),'error');return}if(d.status==='saving'){I18n.setText($('browserLoginStatusTitle'),"已检测到登录，正在保存账号...");I18n.setText($('browserLoginStatusDesc'),"正在验证 Google Cookie、读取余额并初始化默认项目配置，请稍候...");return}if(d.status==='succeeded'){stopBrowserLoginPolling();activeBrowserLoginSessionId=null;$('browserLoginModal').classList.add('hidden');await refreshTokens();const okMsg=d.action==='updated'?I18n.t("账号已更新: {0}",{"0":(d.email||"")}):I18n.t("账号添加成功: {0}",{"0":(d.email||"")});showToast(okMsg,'success');return}if(d.status==='failed'){stopBrowserLoginPolling();activeBrowserLoginSessionId=null;$('browserLoginModal').classList.add('hidden');showToast(I18n.t("登录失败: {error}",{error:I18n.translateError(d.error||d.detail||I18n.t("未知错误"))}),'error');return}if(d.status==='cancelled'){stopBrowserLoginPolling();activeBrowserLoginSessionId=null;$('browserLoginModal').classList.add('hidden');return}}catch(e){console.error('Browser login poll error:',e)}},
+        startBrowserLogin=async()=>{stopBrowserLoginPolling();activeBrowserLoginSessionId=null;I18n.setText($('browserLoginStatusTitle'),"正在启动登录浏览器...");I18n.setText($('browserLoginStatusDesc'),"请在弹出的浏览器窗口中登录 Google Flow 账号。登录成功后扩展会自动提取 Cookie 与账号信息、添加到列表并关闭浏览器。");$('browserLoginModal').classList.remove('hidden');try{const r=await apiRequest('/api/tokens/browser-login/start',{method:'POST',body:JSON.stringify({})});if(!r){$('browserLoginModal').classList.add('hidden');return}const d=await r.json();if(!r.ok||!d.success||!d.session_id){$('browserLoginModal').classList.add('hidden');showToast(I18n.t("登录失败: {error}",{error:(d.detail||d.error||d.message||I18n.t("未知错误"))}),'error');return}activeBrowserLoginSessionId=d.session_id;I18n.setText($('browserLoginStatusTitle'),"等待完成 Google 登录...");browserLoginPollTimer=setInterval(pollBrowserLoginStatus,1500)}catch(e){$('browserLoginModal').classList.add('hidden');showToast(I18n.t("登录失败: {error}",{error:e.message}),'error')}},
+        cancelBrowserLogin=async()=>{const sid=activeBrowserLoginSessionId;stopBrowserLoginPolling();activeBrowserLoginSessionId=null;$('browserLoginModal').classList.add('hidden');if(sid){try{await apiRequest(`/api/tokens/browser-login/cancel/${encodeURIComponent(sid)}`,{method:'POST',body:JSON.stringify({})})}catch(_){}showToast(I18n.t("已取消浏览器登录"),'info')}},
         closeAddModal=()=>{$('addModal').classList.add('hidden');$('addTokenGoogleCookies').value='';$('addTokenLoginAccount').value='';$('addTokenRemark').value='';$('addTokenProjectId').value='';$('addTokenProjectName').value='';$('addTokenCaptchaProxyUrl').value='';$('addTokenProxyUrl').value='';$('addTokenAutoRefreshEnabled').checked=true;$('addTokenRefreshIntervalMinutes').value='120';$('addTokenImageEnabled').checked=true;$('addTokenVideoEnabled').checked=true;$('addTokenImageConcurrency').value='-1';$('addTokenVideoConcurrency').value='-1'},
         openEditModal=(id)=>{const token=allTokens.find(t=>t.id===id);if(!token)return showToast(I18n.t("账号不存在"),'error');$('editTokenId').value=token.id;$('editTokenGoogleCookies').value=token.google_cookies||'';$('editTokenLoginAccount').value=token.login_account||token.email||'';$('editTokenRemark').value=token.remark||'';$('editTokenProjectId').value=token.current_project_id||'';$('editTokenProjectName').value=token.current_project_name||'';$('editTokenCaptchaProxyUrl').value=token.captcha_proxy_url||'';$('editTokenProxyUrl').value=token.proxy_url||'';$('editTokenAutoRefreshEnabled').checked=token.auto_refresh_enabled!==false;$('editTokenRefreshIntervalMinutes').value=token.refresh_interval_minutes||30;$('editTokenImageEnabled').checked=token.image_enabled!==false;$('editTokenVideoEnabled').checked=token.video_enabled!==false;$('editTokenImageConcurrency').value=token.image_concurrency||'-1';$('editTokenVideoConcurrency').value=token.video_concurrency||'-1';$('editModal').classList.remove('hidden')},
         closeEditModal=()=>{$('editModal').classList.add('hidden');$('editTokenId').value='';$('editTokenGoogleCookies').value='';$('editTokenLoginAccount').value='';$('editTokenRemark').value='';$('editTokenProjectId').value='';$('editTokenProjectName').value='';$('editTokenCaptchaProxyUrl').value='';$('editTokenProxyUrl').value='';$('editTokenAutoRefreshEnabled').checked=true;$('editTokenRefreshIntervalMinutes').value='120';$('editTokenImageEnabled').checked=true;$('editTokenVideoEnabled').checked=true;$('editTokenImageConcurrency').value='';$('editTokenVideoConcurrency').value=''},
@@ -1361,7 +1414,7 @@
             if(Array.isArray(window.allLogs)) renderLogs(window.allLogs);
             renderProxyTestResult();
         });
-        Object.assign(window, {$, apiRequest, loadStats, loadTokens, formatExpiry, formatPlanType, formatSora2, formatPlanTypeWithTooltip, formatSora2Remaining, formatAccountType, formatProjectNameDisplay, formatProjectIdDisplay, renderTokenActions, renderTokens, refreshTokenCredits, refreshTokenAT, refreshTokens, openAddModal, closeAddModal, openEditModal, closeEditModal, submitEditToken, submitAddToken, testToken, toggleToken, toggleTokenStatus, deleteToken, copySora2Code, copyProjectId, openSora2Modal, closeSora2Modal, openImportModal, closeImportModal, exportTokens, normalizeImportPayload, submitImportTokens, submitSora2Activate, loadAdminConfig, saveAdminConfig, updateAdminPassword, updateAPIKey, toggleDebugMode, loadProxyConfig, saveProxyConfig, updateProxyTestResult, testProxyConfig, toggleMediaProxyInput, toggleCacheOptions, loadCacheConfig, loadGenerationTimeout, loadCallLogicConfig, saveCacheConfig, saveGenerationTimeout, saveCallLogicConfig, toggleCaptchaOptions, toggleBrowserProxyInput, togglePersonalProxyInput, loadCaptchaConfig, saveCaptchaConfig, loadPluginConfig, savePluginConfig, copyConnectionUrl, copyConnectionToken, generateRandomToken, toggleATAutoRefresh, loadATAutoRefreshConfig, applyGlobalRefreshInterval, formatLogStatus, formatLogStatusClass, formatLogProgress, getLogOperationLabel, formatLogOutcome, formatLogOutcomeClass, startLogsAutoRefresh, stopLogsAutoRefresh, loadLogs, refreshLogs, clearAllLogs, showLogDetail, closeLogDetailModal, stopCaptchaRuntimeStatusPolling, pollCaptchaRuntimeStatus, startCaptchaRuntimeStatusPolling, resumeCaptchaRuntimeStatusPollingIfNeeded, showToast, logout, switchTab, escapeLogHtml, parseLogJson, truncateLogText, extractLogErrorSummary, extractLogPrimaryUrl, extractLogSuccessSummary, formatLogPayload, resetLogMediaCache, getLogDetailToggleState, setLogDetailToggleState, syncLogDetailViewState, cacheLogMediaUrl, normalizeLogMediaUrl, renderLogLink, isVideoUrl, isImageUrl, renderMediaPreview, handleLogMediaPreviewError, loadLogMediaPreview, renderLogDetail});
+        Object.assign(window, {$, apiRequest, loadStats, loadTokens, formatExpiry, formatPlanType, formatSora2, formatPlanTypeWithTooltip, formatSora2Remaining, formatAccountType, formatProjectNameDisplay, formatProjectIdDisplay, renderTokenActions, renderTokens, refreshTokenCredits, refreshTokenAT, refreshTokens, openAddModal, closeAddModal, startBrowserLogin, cancelBrowserLogin, pollBrowserLoginStatus, stopBrowserLoginPolling, openEditModal, closeEditModal, submitEditToken, submitAddToken, testToken, toggleToken, toggleTokenStatus, deleteToken, copySora2Code, copyProjectId, openSora2Modal, closeSora2Modal, openImportModal, closeImportModal, exportTokens, normalizeImportPayload, submitImportTokens, submitSora2Activate, loadAdminConfig, saveAdminConfig, updateAdminPassword, updateAPIKey, toggleDebugMode, loadProxyConfig, saveProxyConfig, updateProxyTestResult, testProxyConfig, toggleMediaProxyInput, toggleCacheOptions, loadCacheConfig, loadGenerationTimeout, loadCallLogicConfig, saveCacheConfig, saveGenerationTimeout, saveCallLogicConfig, toggleCaptchaOptions, toggleBrowserProxyInput, togglePersonalProxyInput, loadCaptchaConfig, saveCaptchaConfig, loadPluginConfig, savePluginConfig, copyConnectionUrl, copyConnectionToken, generateRandomToken, toggleATAutoRefresh, loadATAutoRefreshConfig, applyGlobalRefreshInterval, formatLogStatus, formatLogStatusClass, formatLogProgress, getLogOperationLabel, formatLogOutcome, formatLogOutcomeClass, startLogsAutoRefresh, stopLogsAutoRefresh, loadLogs, refreshLogs, clearAllLogs, showLogDetail, closeLogDetailModal, stopCaptchaRuntimeStatusPolling, pollCaptchaRuntimeStatus, startCaptchaRuntimeStatusPolling, resumeCaptchaRuntimeStatusPollingIfNeeded, showToast, logout, switchTab, escapeLogHtml, parseLogJson, truncateLogText, extractLogErrorSummary, extractLogPrimaryUrl, extractLogSuccessSummary, formatLogPayload, resetLogMediaCache, getLogDetailToggleState, setLogDetailToggleState, syncLogDetailViewState, cacheLogMediaUrl, normalizeLogMediaUrl, renderLogLink, isVideoUrl, isImageUrl, renderMediaPreview, handleLogMediaPreviewError, loadLogMediaPreview, renderLogDetail});
     });
     </script>
 </body>

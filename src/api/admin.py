@@ -42,6 +42,7 @@ from ..core.monitoring import build_public_health_snapshot
 from ..services.token_manager import TokenManager
 from ..services.proxy_manager import ProxyManager
 from ..services.concurrency_manager import ConcurrencyManager
+from ..services.browser_login_service import browser_login_service
 
 try:
     import httpx
@@ -902,6 +903,17 @@ class PluginTokenUpdateRequest(BaseModel):
         return normalized
 
 
+class BrowserLoginCallbackRequest(BaseModel):
+    """Payload posted by the local Flow2API Login Sync extension."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    session_id: str = Field(min_length=1, max_length=255)
+    secret: str = Field(min_length=1, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=254)
+    google_cookies: str = Field(min_length=1, max_length=524288)
+
+
 # ========== Auth Middleware ==========
 
 
@@ -1481,6 +1493,95 @@ async def import_tokens(
         "message": f"导入完成: 新增 {added} 个, 更新 {updated} 个"
         + (f", {len(errors)} 个失败" if errors else ""),
     }
+
+
+def _resolve_local_callback_base_url(request: Request) -> str:
+    port = request.url.port
+    if not port:
+        host_header = (request.headers.get("host") or "").strip()
+        if ":" in host_header and not host_header.endswith("]"):
+            maybe_port = host_header.rsplit(":", 1)[1].strip()
+            if maybe_port.isdigit():
+                port = int(maybe_port)
+    if not port:
+        port = int(config.server_port or 8000)
+    return f"http://127.0.0.1:{port}"
+
+
+def _is_loopback_client(request: Request) -> bool:
+    if request.client is None:
+        return False
+    host = (request.client.host or "").strip().lower()
+    return (
+        host in {"127.0.0.1", "::1", "localhost", "testclient"}
+        or host.startswith("::ffff:127.")
+    )
+
+
+@router.post("/api/tokens/browser-login/start")
+async def start_browser_login(
+    request: Request, token: str = Depends(verify_admin_token)
+):
+    """Launch an isolated Chromium window with login helper extension."""
+    _ = token
+    try:
+        proxy_url = None
+        if proxy_manager is not None:
+            try:
+                proxy_url = await proxy_manager.get_request_proxy_url()
+            except Exception:
+                proxy_url = None
+        api_base_url = _resolve_local_callback_base_url(request)
+        return await browser_login_service.start_session(
+            api_base_url=api_base_url,
+            proxy_url=proxy_url,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/api/tokens/browser-login/status/{session_id}")
+async def get_browser_login_status(
+    session_id: str, token: str = Depends(verify_admin_token)
+):
+    """Poll status of an active browser login session."""
+    _ = token
+    status = await browser_login_service.get_session_status(session_id)
+    if status is None:
+        raise HTTPException(status_code=404, detail="登录会话不存在或已过期")
+    return status
+
+
+@router.post("/api/tokens/browser-login/cancel/{session_id}")
+async def cancel_browser_login(
+    session_id: str, token: str = Depends(verify_admin_token)
+):
+    """Cancel an active browser login session and close its browser."""
+    _ = token
+    status = await browser_login_service.cancel_session(session_id)
+    if status is None:
+        raise HTTPException(status_code=404, detail="登录会话不存在或已过期")
+    return status
+
+
+@router.post("/api/tokens/browser-login/callback")
+async def browser_login_callback(
+    payload: BrowserLoginCallbackRequest, request: Request
+):
+    """Receive signed-in Flow cookies and Google email from the login extension."""
+    if not _is_loopback_client(request):
+        raise HTTPException(status_code=403, detail="仅允许本机浏览器回调")
+    result = await browser_login_service.handle_callback(
+        session_id=payload.session_id,
+        secret=payload.secret,
+        email=payload.email,
+        google_cookies=payload.google_cookies,
+        token_manager=token_manager,
+        db=db,
+        concurrency_manager=concurrency_manager,
+    )
+    status_code = int(result.pop("status_code", 200))
+    return JSONResponse(status_code=status_code, content=result)
 
 
 # ========== Config Management ==========

@@ -98,6 +98,7 @@ class ImageModelCatalogTests(unittest.TestCase):
     def test_current_default_and_lite_families_have_matching_variants(self):
         primary_prefix = "gemini-3.1-flash-image-"
         lite_prefix = "gemini-3.1-flash-lite-image-"
+        pro_prefix = "gemini-3.0-pro-image-"
         primary = {
             name: entry
             for name, entry in MODEL_CONFIG.items()
@@ -108,20 +109,32 @@ class ImageModelCatalogTests(unittest.TestCase):
             for name, entry in MODEL_CONFIG.items()
             if name.startswith(lite_prefix)
         }
+        pro = {
+            name: entry
+            for name, entry in MODEL_CONFIG.items()
+            if name.startswith(pro_prefix)
+        }
         self.assertEqual(len(primary), 15)
         self.assertEqual(len(lite), 15)
+        self.assertEqual(len(pro), 15)
         for name, entry in primary.items():
             counterpart = lite[name.replace(primary_prefix, lite_prefix, 1)]
+            pro_counterpart = pro[name.replace(primary_prefix, pro_prefix, 1)]
             self.assertEqual(entry["model_name"], "BELUGA")
             self.assertEqual(counterpart["model_name"], "HARBOR_SEAL")
+            self.assertEqual(pro_counterpart["model_name"], "GEM_PIX_2")
             self.assertEqual(entry["aspect_ratio"], counterpart["aspect_ratio"])
+            self.assertEqual(entry["aspect_ratio"], pro_counterpart["aspect_ratio"])
             self.assertEqual(entry.get("upsample"), counterpart.get("upsample"))
+            self.assertEqual(entry.get("upsample"), pro_counterpart.get("upsample"))
             self.assertTrue(entry["listed"])
             self.assertTrue(counterpart["listed"])
+            self.assertTrue(pro_counterpart["listed"])
+            self.assertEqual(pro_counterpart["display_name"], "Nano Banana Pro")
         openai = {entry["id"] for entry in _get_openai_model_catalog()}
         gemini = _get_gemini_model_catalog()
-        self.assertTrue(set(primary) | set(lite) <= openai)
-        self.assertTrue(set(primary) | set(lite) <= set(gemini))
+        self.assertTrue(set(primary) | set(lite) | set(pro) <= openai)
+        self.assertTrue(set(primary) | set(lite) | set(pro) <= set(gemini))
         self.assertEqual(
             MODEL_CONFIG["gemini-3.0-pro-image-landscape"]["model_name"], "GEM_PIX_2"
         )
@@ -154,6 +167,12 @@ class ImageModelCatalogTests(unittest.TestCase):
             model_config=MODEL_CONFIG,
         )
         self.assertEqual(resolved, "gemini-3.1-flash-lite-image-portrait-2k")
+        pro_resolved = resolve_model_name(
+            "nano-banana-pro",
+            request=request,
+            model_config=MODEL_CONFIG,
+        )
+        self.assertEqual(pro_resolved, "gemini-3.0-pro-image-portrait-2k")
 
 
 class ImageModelRolloutTests(unittest.IsolatedAsyncioTestCase):

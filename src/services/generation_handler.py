@@ -1144,6 +1144,13 @@ def _apply_current_flow_model_catalog():
             lite_entry,
             "Nano Banana 2 Lite",
         )
+        pro_entry = dict(entry)
+        pro_entry["model_name"] = "GEM_PIX_2"
+        register(
+            model_id.replace("gemini-3.1-flash-image-", "gemini-3.0-pro-image-", 1),
+            pro_entry,
+            "Nano Banana Pro",
+        )
 
     def t2v(model_key: str, aspect_ratio: str) -> Dict[str, Any]:
         return _make_t2v_config(
@@ -2248,8 +2255,12 @@ class GenerationHandler:
                     )
                     image_inputs.append(
                         {
-                        "name": media_id,
-                            "imageInputType": "IMAGE_INPUT_TYPE_REFERENCE",
+                            "name": media_id,
+                            "imageInputType": (
+                                "IMAGE_INPUT_TYPE_BASE_IMAGE"
+                                if len(images) == 1
+                                else "IMAGE_INPUT_TYPE_REFERENCE"
+                            ),
                         }
                     )
                     if stream:
