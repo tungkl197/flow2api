@@ -22,7 +22,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ..core.auth import AuthManager, verify_api_key_flexible
 from ..core.logger import debug_logger
-from ..core.model_resolver import get_base_model_aliases, resolve_model_name
+from ..core.model_resolver import (
+    extract_thinking_level,
+    get_base_model_aliases,
+    resolve_model_name,
+)
 from ..core.models import (
     ChatCompletionRequest,
     ChatMessage,
@@ -90,6 +94,7 @@ class NormalizedGenerationRequest:
     images: List[bytes]
     messages: Optional[List[ChatMessage]] = None
     video_media_id: Optional[str] = None
+    thinking_level: Optional[str] = None
 
 
 def set_generation_handler(handler: GenerationHandler):
@@ -461,12 +466,16 @@ async def _normalize_openai_request(
         images = await _append_openai_reference_images(model, request.messages, images)
         if len(images) != initial_image_count:
             model = _resolve_request_model(request.model, request, images=images)
+        thinking_level = extract_thinking_level(
+            request, model=request.model
+        ) or extract_thinking_level(None, model=model)
         return NormalizedGenerationRequest(
             model=model,
             prompt=prompt,
             images=images,
             messages=request.messages,
             video_media_id=video_media_id,
+            thinking_level=thinking_level,
         )
 
     if request.contents:
@@ -475,6 +484,10 @@ async def _normalize_openai_request(
             generationConfig=request.generationConfig,
         )
         normalized = await _normalize_gemini_request(request.model, gemini_request)
+        if not normalized.thinking_level:
+            normalized.thinking_level = extract_thinking_level(
+                request, model=request.model
+            )
         normalized.messages = request.messages
         return normalized
 
@@ -506,10 +519,14 @@ async def _normalize_gemini_request(
                 system_instruction = _sanitize_media_prompt(system_instruction)
             prompt = f"{system_instruction}\n\n{prompt}".strip()
 
+    thinking_level = extract_thinking_level(
+        request, model=model
+    ) or extract_thinking_level(None, model=resolved_model)
     return NormalizedGenerationRequest(
         model=resolved_model,
         prompt=prompt,
         images=images,
+        thinking_level=thinking_level,
     )
 
 
@@ -519,9 +536,11 @@ async def _collect_non_stream_result(
     images: List[bytes],
     base_url_override: Optional[str] = None,
     video_media_id: Optional[str] = None,
+    thinking_level: Optional[str] = None,
 ) -> str:
     handler = _ensure_generation_handler()
     result = None
+    extra_kwargs = {"thinking_level": thinking_level} if thinking_level else {}
     async for chunk in handler.handle_generation(
         model=model,
         prompt=prompt,
@@ -529,6 +548,7 @@ async def _collect_non_stream_result(
         stream=False,
         base_url_override=base_url_override,
         video_media_id=video_media_id,
+        **extra_kwargs,
     ):
         result = chunk
 
@@ -753,6 +773,11 @@ async def _iterate_openai_stream(
     base_url_override: Optional[str] = None,
 ):
     handler = _ensure_generation_handler()
+    extra_kwargs = (
+        {"thinking_level": normalized.thinking_level}
+        if normalized.thinking_level
+        else {}
+    )
     async for chunk in handler.handle_generation(
         model=normalized.model,
         prompt=normalized.prompt,
@@ -760,6 +785,7 @@ async def _iterate_openai_stream(
         stream=True,
         base_url_override=base_url_override,
         video_media_id=normalized.video_media_id,
+        **extra_kwargs,
     ):
         if chunk.startswith("data: "):
             yield chunk
@@ -777,6 +803,11 @@ async def _iterate_gemini_stream(
     base_url_override: Optional[str] = None,
 ):
     handler = _ensure_generation_handler()
+    extra_kwargs = (
+        {"thinking_level": normalized.thinking_level}
+        if normalized.thinking_level
+        else {}
+    )
     async for chunk in handler.handle_generation(
         model=normalized.model,
         prompt=normalized.prompt,
@@ -784,6 +815,7 @@ async def _iterate_gemini_stream(
         stream=True,
         base_url_override=base_url_override,
         video_media_id=normalized.video_media_id,
+        **extra_kwargs,
     ):
         if chunk.startswith("data: "):
             payload_text = chunk[6:].strip()
@@ -911,6 +943,7 @@ async def create_chat_completion(
                 normalized.images,
                 base_url_override=request_base_url,
                 video_media_id=normalized.video_media_id,
+                thinking_level=normalized.thinking_level,
             )
         )
         return _build_openai_json_response(payload)
@@ -945,6 +978,7 @@ async def generate_content(
                     normalized.images,
                     base_url_override=request_base_url,
                     video_media_id=normalized.video_media_id,
+                    thinking_level=normalized.thinking_level,
                 )
             )
         )

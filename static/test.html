@@ -59,13 +59,13 @@ h1 { text-align: center; margin-bottom: 8px; font-size: 24px; color: #7c8aff; }
 
 .form-group { margin-bottom: 14px; }
 .form-group label { display: block; font-size: 13px; color: #888; margin-bottom: 6px; }
-.form-group textarea, .form-group input[type="text"] {
+.form-group textarea, .form-group input[type="text"], .form-group select {
   width: 100%; background: #0f1117; border: 1px solid #2a2b3a; color: #e1e1e6;
   padding: 10px 12px; border-radius: 8px; font-size: 14px;
   font-family: inherit;
 }
 .form-group textarea { resize: vertical; min-height: 80px; }
-.form-group textarea:focus, .form-group input[type="text"]:focus { outline: none; border-color: #7c8aff; }
+.form-group textarea:focus, .form-group input[type="text"]:focus, .form-group select:focus { outline: none; border-color: #7c8aff; }
 
 .image-upload-area {
   border: 2px dashed #2a2b3a; border-radius: 8px; padding: 20px; text-align: center;
@@ -154,6 +154,15 @@ h1 { text-align: center; margin-bottom: 8px; font-size: 24px; color: #7c8aff; }
           <input type="text" id="videoMediaId" placeholder="输入源视频的 mediaGenerationId" data-i18n-placeholder="输入源视频的 mediaGenerationId" autocomplete="off">
         </div>
 
+        <div class="form-group" id="thinkingLevelGroup" style="display:none;">
+          <label for="thinkingLevel"><span data-i18n="思考深度 (Thinking Level)">思考深度 (Thinking Level)</span></label>
+          <select id="thinkingLevel">
+            <option value="medium" selected data-i18n="Medium (默认)">Medium (默认)</option>
+            <option value="low" data-i18n="Low (快速)">Low (快速)</option>
+            <option value="high" data-i18n="High (深入 / Extra thorough)">High (深入 / Extra thorough)</option>
+          </select>
+        </div>
+
         <div class="form-group" id="imageUploadGroup" style="display:none;">
           <label><span data-i18n="上传图片">上传图片</span> <span id="imageLimit" style="color:#666;font-size:12px;"></span></label>
           <div class="image-upload-area" id="imageUploadArea">
@@ -187,9 +196,14 @@ function normalizeModelId(modelId) {
 }
 
 // Model family determines reference inputs independently of output resolution.
+function isNanoBanana3Model(modelId) {
+  const norm = normalizeModelId(modelId);
+  return norm.startsWith("gemini-nano-banana-3") || norm.startsWith("nano-banana-3");
+}
+
 function getModelFamily(modelId) {
   const norm = normalizeModelId(modelId);
-  if (norm.includes("image")) return "image";
+  if (norm.includes("image") || norm.includes("banana")) return "image";
   if (norm.includes("i2v") || norm.includes("interpolation")) return "i2v";
   if (norm.includes("r2v")) return "r2v";
   if (norm.includes("omni") || norm.includes("abra")) return "omni";
@@ -206,9 +220,9 @@ function classifyModel(modelId) {
 
 // Model categories for sidebar
 const MODEL_CATEGORIES = {
+  "Nano Banana 3 图片": { filter: m => isNanoBanana3Model(m) },
   "Gemini 3.1 Flash 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.1-flash-image") },
   "Nano Banana 2 Lite 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.1-flash-lite-image") },
-  "Nano Banana Pro 图片": { filter: m => normalizeModelId(m).startsWith("gemini-3.0-pro-image") },
   "Veo 3.1 文生视频 (T2V)": { filter: m => classifyModel(m) === "t2v" },
   "Veo 3.1 图生视频 (I2V)": { filter: m => classifyModel(m) === "i2v" },
   "Veo 3.1 多图视频 (R2V)": { filter: m => classifyModel(m) === "r2v" },
@@ -218,9 +232,9 @@ const MODEL_CATEGORIES = {
 };
 
 const FALLBACK_MODELS = {
+  "gemini-nano-banana-3": "Nano Banana 3 - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k (native), 4k; thinkingLevel: low, medium, high",
   "gemini-3.1-flash-image": "Image generation (alias) - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
   "gemini-3.1-flash-lite-image": "Nano Banana 2 Lite - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
-  "gemini-3.0-pro-image": "Nano Banana Pro - aspects: landscape, portrait, square, four-three, three-four; sizes: 2k, 4k",
   "veo_3_1_t2v_fast": "Video generation (alias) - supports landscape/portrait via generationConfig",
   "veo_3_1_t2v_fast_4s": "Video generation (alias) - 4s, supports landscape/portrait via generationConfig",
   "veo_3_1_t2v_fast_landscape_4s": "Video generation - fast 4s landscape",
@@ -358,7 +372,7 @@ function getModelMeta(modelId) {
   // Determine supports_images, min/max from the model family
   const family = getModelFamily(modelId);
 
-  if (family === "image") return { type: "image", supportsImages: true, minImages: 0, maxImages: 5 };
+  if (family === "image") return { type: "image", supportsImages: true, minImages: 0, maxImages: 14 };
   if (family === "i2v") return { type: "video", supportsImages: true, minImages: 1, maxImages: 2 };
   if (family === "r2v" || family === "omni") {
     return { type: "video", supportsImages: true, minImages: 0, maxImages: 3 };
@@ -401,7 +415,11 @@ function renderSidebar() {
       item.classList.toggle("active", modelId === STATE.selectedModel);
 
       const type = getModelType(modelId);
-      const shortName = modelId.replace("gemini-3.1-flash-image-", "").replace("gemini-3.1-flash-lite-image-", "").replace("gemini-3.0-pro-image-", "");
+      const shortName = modelId
+        .replace("gemini-nano-banana-3-", "")
+        .replace("gemini-3.1-flash-image-", "")
+        .replace("gemini-3.1-flash-lite-image-", "")
+        .replace("gemini-3.0-pro-image-", "");
       item.innerHTML = `<span>${shortName}</span><span class="model-tag ${type === 'image' ? 'tag-image' : 'tag-video'}">${type === 'image' ? I18n.t("图片") : I18n.t("视频")}</span>`;
       item.onclick = () => selectModel(modelId);
       list.appendChild(item);
@@ -445,6 +463,7 @@ function selectModel(modelId) {
 
   document.getElementById("videoSourceGroup").style.display = meta.requiresVideoSource ? "block" : "none";
   document.getElementById("videoMediaId").value = "";
+  document.getElementById("thinkingLevelGroup").style.display = isNanoBanana3Model(modelId) ? "block" : "none";
 
   // Reset image previews
   document.getElementById("imagePreviewList").innerHTML = "";
@@ -555,6 +574,13 @@ async function generate() {
   const messages = [{ role: "user", content: content.length === 1 ? prompt : content }];
 
   const body = { model: STATE.selectedModel, messages, stream: true };
+  if (isNanoBanana3Model(STATE.selectedModel)) {
+    const thinkingEl = document.getElementById("thinkingLevel");
+    const thinkingLevel = thinkingEl ? thinkingEl.value : "medium";
+    if (thinkingLevel) {
+      body.generationConfig = { imageConfig: { thinkingLevel } };
+    }
+  }
 
   const startTime = Date.now();
   appendLog(I18n.t("[{0}] 模型: {1}\n", {"0": (new Date().toLocaleTimeString(I18n.locale)), "1": (STATE.selectedModel)}));

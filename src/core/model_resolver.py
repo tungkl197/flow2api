@@ -5,10 +5,10 @@ along with generationConfig containing aspectRatio / imageSize, this module
 resolves them to the specific internal model name used by flow2api.
 
 Example:
-    model = "gemini-3.0-pro-image"
+    model = "gemini-nano-banana-3"
     generationConfig.imageConfig.aspectRatio = "16:9"
     generationConfig.imageConfig.imageSize = "2k"
-    → resolved to "gemini-3.0-pro-image-landscape-2k"
+    → resolved to "gemini-nano-banana-3-landscape-2k"
 """
 
 import re
@@ -20,13 +20,23 @@ from ..core.logger import debug_logger
 # 简化模型名 → 基础模型名前缀 的映射
 # ──────────────────────────────────────────────
 IMAGE_BASE_MODELS = {
-    # Nano Banana Pro / Gemini 3.0 Pro (GEM_PIX_2)
-    "gemini-3.0-pro-image": "gemini-3.0-pro-image",
-    "nano-banana-pro": "gemini-3.0-pro-image",
-    "nano_banana_pro": "gemini-3.0-pro-image",
+    # Nano Banana 3 (BELUGA_THINKING_MED / paper_volcano)
+    "gemini-nano-banana-3": "gemini-nano-banana-3",
+    "nano-banana-3": "gemini-nano-banana-3",
+    "nano_banana_3": "gemini-nano-banana-3",
+    # Retired Nano Banana Pro aliases forwarded to Nano Banana 3
+    "gemini-3.0-pro-image": "gemini-nano-banana-3",
+    "nano-banana-pro": "gemini-nano-banana-3",
+    "nano_banana_pro": "gemini-nano-banana-3",
     # Nano Banana 2.1, with the existing Gemini 3.1 alias retained.
     "gemini-3.1-flash-image": "gemini-3.1-flash-image",
+    "gemini-nano-banana-2.1": "gemini-3.1-flash-image",
+    "nano-banana-2.1": "gemini-3.1-flash-image",
+    "nano_banana_2_1": "gemini-3.1-flash-image",
+    # Nano Banana 2 Lite
     "gemini-3.1-flash-lite-image": "gemini-3.1-flash-lite-image",
+    "nano-banana-2-lite": "gemini-3.1-flash-lite-image",
+    "nano_banana_2_lite": "gemini-3.1-flash-lite-image",
 }
 
 # ──────────────────────────────────────────────
@@ -57,6 +67,13 @@ ASPECT_RATIO_MAP = {
 # 每个基础模型支持的 aspectRatio 列表
 # 如果请求的 ratio 不在支持列表中，降级到默认值
 MODEL_SUPPORTED_ASPECTS = {
+    "gemini-nano-banana-3": [
+        "landscape",
+        "portrait",
+        "square",
+        "four-three",
+        "three-four",
+    ],
     "gemini-3.0-pro-image": [
         "landscape",
         "portrait",
@@ -78,9 +95,27 @@ MODEL_SUPPORTED_ASPECTS = {
 
 # 每个基础模型支持的 imageSize（分辨率）列表
 MODEL_SUPPORTED_SIZES = {
+    "gemini-nano-banana-3": ["2k", "4k"],
     "gemini-3.0-pro-image": ["2k", "4k"],
     "gemini-3.1-flash-image": ["2k", "4k"],
     "gemini-3.1-flash-lite-image": ["2k", "4k"],
+}
+
+# thinkingLevel 归一化映射（Nano Banana 3 支持 low / medium / high，底层兼容 minimal）
+THINKING_LEVEL_MAP = {
+    "minimal": "minimal",
+    "low": "low",
+    "medium": "medium",
+    "med": "medium",
+    "high": "high",
+}
+
+THINKING_SUFFIX_MAP = {
+    "-minimal": "minimal",
+    "-low": "low",
+    "-medium": "medium",
+    "-med": "medium",
+    "-high": "high",
 }
 
 # imageSize 归一化映射
@@ -640,6 +675,147 @@ def _extract_generation_params(request) -> Tuple[Optional[str], Optional[str]]:
     return aspect_ratio, image_size
 
 
+def _split_thinking_suffix(model: str) -> Tuple[str, Optional[str]]:
+    """Strip an optional -low/-medium/-high suffix from a model name."""
+    raw = str(model or "").strip()
+    lowered = raw.lower()
+    for suffix, level in THINKING_SUFFIX_MAP.items():
+        if lowered.endswith(suffix) and len(raw) > len(suffix):
+            return raw[: -len(suffix)], level
+    return raw, None
+
+
+def _normalize_thinking_level_value(value: Any) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    token = value.strip().lower()
+    if not token:
+        return None
+    return THINKING_LEVEL_MAP.get(token)
+
+
+def extract_thinking_level(
+    request: Any = None, model: Optional[str] = None
+) -> Optional[str]:
+    """Extract optional Nano Banana 3 thinkingLevel from request params or model suffix.
+
+    Priority:
+    1. Explicit request parameter (generationConfig.thinkingConfig / imageConfig /
+       generationConfig.thinkingLevel / extra_body / top-level thinking_level or reasoning_effort)
+    2. Model name suffix (-low / -medium / -high)
+    """
+
+    def _read_obj(obj: Any, *keys: str) -> Any:
+        if obj is None:
+            return None
+        if isinstance(obj, dict):
+            for key in keys:
+                if key in obj and obj.get(key) is not None:
+                    return obj.get(key)
+            return None
+        for key in keys:
+            if hasattr(obj, key):
+                val = getattr(obj, key, None)
+                if val is not None:
+                    return val
+        extra = getattr(obj, "__pydantic_extra__", None) or {}
+        for key in keys:
+            if key in extra and extra.get(key) is not None:
+                return extra.get(key)
+        return None
+
+    def _from_gen_config(gen_cfg: Any) -> Optional[str]:
+        if gen_cfg is None:
+            return None
+        thinking_cfg = _read_obj(gen_cfg, "thinkingConfig", "thinking_config")
+        if thinking_cfg is not None:
+            found = _normalize_thinking_level_value(
+                _read_obj(thinking_cfg, "thinkingLevel", "thinking_level", "level")
+            )
+            if found:
+                return found
+        image_cfg = _read_obj(gen_cfg, "imageConfig", "image_config")
+        if image_cfg is not None:
+            found = _normalize_thinking_level_value(
+                _read_obj(image_cfg, "thinkingLevel", "thinking_level")
+            )
+            if found:
+                return found
+        return _normalize_thinking_level_value(
+            _read_obj(
+                gen_cfg,
+                "thinkingLevel",
+                "thinking_level",
+                "reasoningEffort",
+                "reasoning_effort",
+            )
+        )
+
+    if request is not None:
+        found = _from_gen_config(getattr(request, "generationConfig", None))
+        if found:
+            return found
+
+        extra = getattr(request, "__pydantic_extra__", None) or {}
+        if isinstance(extra, dict):
+            gen_raw = extra.get("generationConfig")
+            if not isinstance(gen_raw, dict):
+                extra_body = extra.get("extra_body") or extra.get("extraBody")
+                if isinstance(extra_body, dict):
+                    gen_raw = extra_body.get("generationConfig")
+                    if gen_raw is not None:
+                        found = _from_gen_config(gen_raw)
+                        if found:
+                            return found
+                    found = _normalize_thinking_level_value(
+                        _read_obj(
+                            extra_body,
+                            "thinking_level",
+                            "thinkingLevel",
+                            "reasoning_effort",
+                            "reasoningEffort",
+                        )
+                    )
+                    if found:
+                        return found
+            else:
+                found = _from_gen_config(gen_raw)
+                if found:
+                    return found
+
+            found = _normalize_thinking_level_value(
+                _read_obj(
+                    extra,
+                    "thinking_level",
+                    "thinkingLevel",
+                    "reasoning_effort",
+                    "reasoningEffort",
+                )
+            )
+            if found:
+                return found
+
+        # Also check direct attributes on SimpleNamespace / custom request objects
+        found = _normalize_thinking_level_value(
+            _read_obj(
+                request,
+                "thinking_level",
+                "thinkingLevel",
+                "reasoning_effort",
+                "reasoningEffort",
+            )
+        )
+        if found:
+            return found
+
+    if model:
+        _, suffix_level = _split_thinking_suffix(model)
+        if suffix_level:
+            return suffix_level
+
+    return None
+
+
 def resolve_model_name(
     model: str, request=None, model_config: Dict[str, Any] = None, images: Any = None
 ) -> str:
@@ -657,9 +833,16 @@ def resolve_model_name(
     Returns:
         解析后的内部模型名
     """
+    stripped_model, suffix_thinking = _split_thinking_suffix(model)
+    lookup_model = (
+        stripped_model
+        if suffix_thinking and stripped_model in IMAGE_BASE_MODELS
+        else model
+    )
+
     # ────── 图片模型解析 ──────
-    if model in IMAGE_BASE_MODELS:
-        base = IMAGE_BASE_MODELS[model]
+    if lookup_model in IMAGE_BASE_MODELS:
+        base = IMAGE_BASE_MODELS[lookup_model]
         aspect_ratio, image_size = (
             _extract_generation_params(request) if request else (None, None)
         )
@@ -692,6 +875,11 @@ def resolve_model_name(
                 debug_logger.log_warning(
                     f"[MODEL_RESOLVER] 模型 {base} 不支持 imageSize={image_size}，忽略"
                 )
+
+        if suffix_thinking and (
+            not model_config or f"{resolved}-{suffix_thinking}" in model_config
+        ):
+            resolved = f"{resolved}-{suffix_thinking}"
 
         # 最终验证
         if model_config and resolved not in model_config:

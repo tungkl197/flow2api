@@ -170,13 +170,22 @@ class VeoLiteModelResolverTests(unittest.TestCase):
         portrait_image = _make_image_bytes((900, 1600))
 
         resolved = resolve_model_name(
+            "gemini-nano-banana-3",
+            request=request,
+            model_config=MODEL_CONFIG,
+            images=[portrait_image],
+        )
+
+        self.assertEqual(resolved, "gemini-nano-banana-3-portrait")
+
+        legacy_resolved = resolve_model_name(
             "gemini-3.0-pro-image",
             request=request,
             model_config=MODEL_CONFIG,
             images=[portrait_image],
         )
 
-        self.assertEqual(resolved, "gemini-3.0-pro-image-portrait")
+        self.assertEqual(legacy_resolved, "gemini-nano-banana-3-portrait")
 
 
 class VeoLiteGenerationHandlerTests(unittest.TestCase):
@@ -550,7 +559,7 @@ class RouteNormalizationTests(unittest.IsolatedAsyncioTestCase):
         ):
             normalized = await _normalize_openai_request(request)
 
-        self.assertEqual(normalized.model, "gemini-3.0-pro-image-portrait")
+        self.assertEqual(normalized.model, "gemini-nano-banana-3-portrait")
         self.assertEqual(len(normalized.images), 1)
 
     async def test_check_video_status_uses_media_payload_and_normalizes_response(self):

@@ -44,7 +44,7 @@ class FlowClientImageGenerationArgumentTests(unittest.TestCase):
         self.assertIsNone(request[9])
 
     def test_image_requests_follow_frontend_slot_layout(self):
-        for model_name in ("BELUGA", "HARBOR_SEAL", "GEM_PIX_2"):
+        for model_name in ("BELUGA", "HARBOR_SEAL"):
             for image_inputs in (
                 None,
                 [],
@@ -71,6 +71,42 @@ class FlowClientImageGenerationArgumentTests(unittest.TestCase):
                     self.assertRegex(request[13], r"^[0-9A-F-]{36}$")
                     self.assertEqual(argument[4], ["session-id"])
 
+    def test_nano_banana_3_serializes_thinking_level_and_native_resolution(self):
+        default_arg = self.client._build_frontend_image_generation_argument(
+            project_id=PROJECT_ID,
+            prompt="an apple",
+            model_name="BELUGA_THINKING_MED",
+            aspect_ratio="IMAGE_ASPECT_RATIO_LANDSCAPE",
+            recaptcha_token="recaptcha-token",
+            session_id="session-id",
+        )
+        default_req = default_arg[1][0]
+        self.assertEqual(default_req[5], "BELUGA_THINKING_MED")
+        self.assertEqual(len(default_req), 15)
+        self.assertEqual(default_req[14], 3)
+
+        for level_name, level_enum in (
+            ("minimal", 1),
+            ("low", 2),
+            ("medium", 3),
+            ("high", 4),
+        ):
+            for res_name, res_enum in (("1k", 1), ("2k", 2)):
+                with self.subTest(thinking=level_name, resolution=res_name):
+                    arg = self.client._build_frontend_image_generation_argument(
+                        project_id=PROJECT_ID,
+                        prompt="sharp poster typography",
+                        model_name="BELUGA_THINKING_MED",
+                        aspect_ratio="IMAGE_ASPECT_RATIO_LANDSCAPE",
+                        recaptcha_token="recaptcha-token",
+                        session_id="session-id",
+                        thinking_level=level_name,
+                        image_resolution=res_name,
+                    )
+                    req = arg[1][0]
+                    self.assertEqual(len(req), 18)
+                    self.assertEqual(req[14:18], [level_enum, None, None, res_enum])
+
     def test_empty_reference_ids_keep_text_only_layout(self):
         for image_inputs in (
             [{}],
@@ -95,7 +131,7 @@ class FlowClientImageGenerationArgumentTests(unittest.TestCase):
         argument = self.client._build_frontend_image_generation_argument(
             project_id=PROJECT_ID,
             prompt="replace poster title",
-            model_name="GEM_PIX_2",
+            model_name="BELUGA_THINKING_MED",
             aspect_ratio="IMAGE_ASPECT_RATIO_LANDSCAPE",
             recaptcha_token="recaptcha-token",
             session_id="session-id",
@@ -105,11 +141,13 @@ class FlowClientImageGenerationArgumentTests(unittest.TestCase):
                     "imageInputType": "IMAGE_INPUT_TYPE_BASE_IMAGE",
                 }
             ],
+            thinking_level="high",
+            image_resolution="2k",
         )
         request = argument[1][0]
         self.assertEqual(request[2], [[MEDIA_ID, None, None, None, 2]])
-        self.assertEqual(len(request), 15)
-        self.assertEqual(request[14:], [4])
+        self.assertEqual(len(request), 18)
+        self.assertEqual(request[14:18], [4, None, None, 2])
 
 
 if __name__ == "__main__":

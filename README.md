@@ -174,29 +174,32 @@ Translation catalogs live in `static/locales/`. Each catalog contains `zh-CN` an
 
 ### 图片生成
 
-当前 `/v1/models` 与 Gemini `/models` 公开 Nano Banana 2.1 和 Nano Banana 2 Lite 两个图片系列，共 30 个比例与分辨率变体。已有 `gemini-3.1-flash-image-*` 名称继续保留，调用新版 Nano Banana 2.1（`BELUGA`）。旧 Pro 名称 `gemini-3.0-pro-image-*` 继续调用 Nano Banana Pro（`GEM_PIX_2`），但不出现在模型列表中。旧 Imagen 模型已停止支持；模型不存在时不会回退到旧上游字段。
+当前 `/v1/models` 与 Gemini `/models` 公开 **Nano Banana 3**、**Nano Banana 2.1** 和 **Nano Banana 2 Lite** 三个图片系列，共 45 个比例与分辨率变体：
 
-| 当前公开名称 | 分辨率 | 比例 |
+- **Nano Banana 3 (`BELUGA_THINKING_MED` / `paper_volcano`)**：使用 `gemini-nano-banana-3-*`（简化别名 `gemini-nano-banana-3`、`nano-banana-3`）。支持 **原生 1K 与原生 2K 生成**（`0 credits`，2K 无需二次调用放大 RPC），支持 `thinkingLevel`（`low` / `medium`［默认］ / `high`），以及最多 14 张参考图；`4k` 变体通过原生 2K 生成后调用 4K 放大实现。
+- **Nano Banana 2.1 (`BELUGA`)**：已有 `gemini-3.1-flash-image-*` 名称继续保留（新增简化别名 `gemini-nano-banana-2.1`、`nano-banana-2.1`）。
+- **Nano Banana 2 Lite (`HARBOR_SEAL`)**：使用 `gemini-3.1-flash-lite-image-*`（简化别名 `gemini-3.1-flash-lite-image`、`nano-banana-2-lite`）。
+- 旧 Pro 名称 `gemini-3.0-pro-image-*` / `nano-banana-pro`（原 `GEM_PIX_2`，上游已对 Free/Pro 下线）保留为隐藏兼容别名，自动转发至 Nano Banana 3，不出现在公开模型列表中。旧 Imagen 模型已停止支持。
+
+| 当前公开名称（以 Nano Banana 3 为例） | 分辨率 | 比例 |
 |---|---:|---:|
-| `gemini-3.1-flash-image-landscape` | 默认 | 横屏 |
-| `gemini-3.1-flash-image-portrait` | 默认 | 竖屏 |
-| `gemini-3.1-flash-image-square` | 默认 | 方图 |
-| `gemini-3.1-flash-image-four-three` | 默认 | 横屏 4:3 |
-| `gemini-3.1-flash-image-three-four` | 默认 | 竖屏 3:4 |
-| `gemini-3.1-flash-image-landscape-2k` | 2K | 横屏 |
-| `gemini-3.1-flash-image-portrait-2k` | 2K | 竖屏 |
-| `gemini-3.1-flash-image-square-2k` | 2K | 方图 |
-| `gemini-3.1-flash-image-four-three-2k` | 2K | 横屏 4:3 |
-| `gemini-3.1-flash-image-three-four-2k` | 2K | 竖屏 3:4 |
-| `gemini-3.1-flash-image-landscape-4k` | 4K | 横屏 |
-| `gemini-3.1-flash-image-portrait-4k` | 4K | 竖屏 |
-| `gemini-3.1-flash-image-square-4k` | 4K | 方图 |
-| `gemini-3.1-flash-image-four-three-4k` | 4K | 横屏 4:3 |
-| `gemini-3.1-flash-image-three-four-4k` | 4K | 竖屏 3:4 |
+| `gemini-nano-banana-3-landscape` | 原生 1K（默认） | 横屏 |
+| `gemini-nano-banana-3-portrait` | 原生 1K（默认） | 竖屏 |
+| `gemini-nano-banana-3-square` | 原生 1K（默认） | 方图 |
+| `gemini-nano-banana-3-four-three` | 原生 1K（默认） | 横屏 4:3 |
+| `gemini-nano-banana-3-three-four` | 原生 1K（默认） | 竖屏 3:4 |
+| `gemini-nano-banana-3-landscape-2k` | 原生 2K | 横屏 |
+| `gemini-nano-banana-3-portrait-2k` | 原生 2K | 竖屏 |
+| `gemini-nano-banana-3-square-2k` | 原生 2K | 方图 |
+| `gemini-nano-banana-3-four-three-2k` | 原生 2K | 横屏 4:3 |
+| `gemini-nano-banana-3-three-four-2k` | 原生 2K | 竖屏 3:4 |
+| `gemini-nano-banana-3-landscape-4k` | 4K（放大） | 横屏 |
+| `gemini-nano-banana-3-portrait-4k` | 4K（放大） | 竖屏 |
+| `gemini-nano-banana-3-square-4k` | 4K（放大） | 方图 |
+| `gemini-nano-banana-3-four-three-4k` | 4K（放大） | 横屏 4:3 |
+| `gemini-nano-banana-3-three-four-4k` | 4K（放大） | 竖屏 3:4 |
 
-Nano Banana 2 Lite 使用 `gemini-3.1-flash-lite-image-*`，比例及分辨率后缀与上表一致，例如 `gemini-3.1-flash-lite-image-landscape`、`gemini-3.1-flash-lite-image-portrait-2k`、`gemini-3.1-flash-lite-image-square-4k`。也支持简化名称 `gemini-3.1-flash-lite-image` 搭配 `aspectRatio` / `imageSize` 参数。
-
-2K/4K 变体通过生成后的高清放大实现，不代表 Lite 原生输出这些分辨率。主程序通过图片 RPC 明确提交模型、比例和参考图；浏览器打码与第三方打码均只提供验证码。`browser` / `personal` 模式不需要第三方打码密钥，图片、上传、放大及视频请求按所需 action 获取验证码。Lite 不会自动回退到其他图片模型。
+Nano Banana 2.1（`gemini-3.1-flash-image-*`）与 Nano Banana 2 Lite（`gemini-3.1-flash-lite-image-*`）的比例及分辨率后缀与上表一致（其 2K/4K 变体通过生成后的高清放大实现）。Nano Banana 3 可通过 `generationConfig.imageConfig.thinkingLevel`、`generationConfig.thinkingConfig.thinkingLevel`、顶层 `thinking_level` / `reasoning_effort` 或隐藏模型名后缀 `-low` / `-medium` / `-high`（例如 `gemini-nano-banana-3-landscape-2k-high`）指定思考档位。主程序通过图片 RPC 明确提交模型、比例、原生分辨率、思考档位和参考图；浏览器打码与第三方打码均只提供验证码。
 
 ### 视频生成
 

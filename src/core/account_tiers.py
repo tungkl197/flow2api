@@ -42,6 +42,11 @@ def get_required_paygate_tier_for_model(model_name: Optional[str]) -> str:
     if not normalized:
         return PAYGATE_TIER_NOT_PAID
 
+    for suffix in ("-minimal", "-low", "-medium", "-med", "-high"):
+        if normalized.endswith(suffix):
+            normalized = normalized[: -len(suffix)]
+            break
+
     if (
         normalized.endswith("-4k")
         or normalized.endswith("_4k")

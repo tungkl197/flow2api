@@ -37,7 +37,15 @@ def _safe_updated_flow_cookies(owner, original) -> str:
 
 class CurrentFlowClientMixin:
     FRONTEND_ACCESS_TOKEN = "flow-frontend-cookie"
-    CURRENT_IMAGE_MODELS = frozenset({"BELUGA", "HARBOR_SEAL", "GEM_PIX_2"})
+    CURRENT_IMAGE_MODELS = frozenset(
+        {
+            "BELUGA",
+            "HARBOR_SEAL",
+            "BELUGA_THINKING_LOW",
+            "BELUGA_THINKING_MED",
+            "BELUGA_THINKING_HIGH",
+        }
+    )
 
     def _get_runtime_config(self):
         raise NotImplementedError
@@ -378,12 +386,16 @@ class CurrentFlowClientMixin:
         token_image_concurrency: Optional[int] = None,
         progress_callback: Optional[Callable[[str, int], Awaitable[None]]] = None,
         google_cookies: Optional[str] = None,
+        thinking_level: Optional[str] = None,
+        image_resolution: Optional[str] = None,
     ) -> tuple[dict, str, Dict[str, Any]]:
-        # Older internal callers may still use the retired Nano Banana 2 key.
-        # Update it before submission; never retry an unavailable current model
+        # Older internal callers may still use retired Nano Banana 2 / Pro keys.
+        # Update them before submission; never retry an unavailable current model
         # with a retired upstream field.
         if model_name == "NARWHAL":
             model_name = "BELUGA"
+        elif model_name == "GEM_PIX_2":
+            model_name = "BELUGA_THINKING_MED"
         if model_name not in self.CURRENT_IMAGE_MODELS:
             raise ValueError(f"Unsupported Flow image model: {model_name}")
         await self._frontend_cookie(google_cookies, token_id)
@@ -400,10 +412,14 @@ class CurrentFlowClientMixin:
             started_at = time.time()
             browser_id = None
             submission_accepted = False
-            attempt = {
+            attempt: Dict[str, Any] = {
                 "attempt": retry_attempt + 1, "recaptcha_ok": False,
                 "image_model_name": model_name,
             }
+            if thinking_level:
+                attempt["thinking_level"] = thinking_level
+            if image_resolution:
+                attempt["image_resolution"] = image_resolution
             try:
                 if progress_callback:
                     await progress_callback("solving_image_captcha", 38)
@@ -431,6 +447,8 @@ class CurrentFlowClientMixin:
                         recaptcha_token=token,
                         session_id=session_id,
                         image_inputs=image_inputs,
+                        thinking_level=thinking_level,
+                        image_resolution=image_resolution,
                     ),
                     google_cookies=google_cookies,
                     token_id=token_id,

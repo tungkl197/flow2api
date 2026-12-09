@@ -198,6 +198,44 @@ class FlowFrontendMixin:
             [recaptcha_token, 1],
         ]
 
+    FRONTEND_THINKING_LEVEL_MAP = {
+        "minimal": 1,
+        "low": 2,
+        "medium": 3,
+        "med": 3,
+        "high": 4,
+    }
+    FRONTEND_IMAGE_RESOLUTION_MAP = {
+        "1k": 1,
+        "2k": 2,
+    }
+
+    @classmethod
+    def _map_frontend_thinking_level(cls, thinking_level: Optional[str]) -> Optional[int]:
+        if thinking_level is None:
+            return None
+        if isinstance(thinking_level, int) and thinking_level in {1, 2, 3, 4}:
+            return thinking_level
+        normalized = str(thinking_level or "").strip().lower()
+        if not normalized:
+            return None
+        if normalized in {"1", "2", "3", "4"}:
+            return int(normalized)
+        return cls.FRONTEND_THINKING_LEVEL_MAP.get(normalized)
+
+    @classmethod
+    def _map_frontend_image_resolution(
+        cls, image_resolution: Optional[str]
+    ) -> Optional[int]:
+        if image_resolution is None:
+            return None
+        if isinstance(image_resolution, int) and image_resolution in {1, 2}:
+            return image_resolution
+        normalized = str(image_resolution or "").strip().lower()
+        if not normalized:
+            return None
+        return cls.FRONTEND_IMAGE_RESOLUTION_MAP.get(normalized)
+
     def _build_frontend_image_generation_argument(
         self,
         *,
@@ -208,6 +246,8 @@ class FlowFrontendMixin:
         recaptcha_token: str,
         session_id: str,
         image_inputs: Optional[List[Dict[str, Any]]] = None,
+        thinking_level: Optional[str] = None,
+        image_resolution: Optional[str] = None,
     ) -> List[Any]:
         # slot 5 of each input is an enum: 1 = reference image (style/content
         # hint), 2 = base image (the image Flow edits in place). Verified from
@@ -246,8 +286,25 @@ class FlowFrontendMixin:
             session_id,
             str(uuid.uuid4()).upper(),
         ]
-        if normalized_inputs:
-            request.append(4)
+        # Protobuf field 15 (request[14]) is thinkingLevel (_.GOb: minimal=1,
+        # low=2, medium=3, high=4); field 18 (request[17]) is imageResolution
+        # (_.FOb: 1k=1, 2k=2) for native 1K/2K generation on Nano Banana 3.
+        thinking_enum = self._map_frontend_thinking_level(thinking_level)
+        if thinking_enum is None:
+            if model_name == "BELUGA_THINKING_LOW":
+                thinking_enum = 2
+            elif model_name == "BELUGA_THINKING_HIGH":
+                thinking_enum = 4
+            elif model_name == "BELUGA_THINKING_MED":
+                thinking_enum = 3
+            elif normalized_inputs:
+                thinking_enum = 4
+
+        resolution_enum = self._map_frontend_image_resolution(image_resolution)
+        if resolution_enum is not None:
+            request.extend([thinking_enum, None, None, resolution_enum])
+        elif thinking_enum is not None:
+            request.append(thinking_enum)
         return [
             None,
             [request],

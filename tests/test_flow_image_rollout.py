@@ -7,8 +7,14 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 from urllib.parse import parse_qs, urlparse
 
 from src.api.routes import _get_gemini_model_catalog, _get_openai_model_catalog
+from src.core.account_tiers import (
+    PAYGATE_TIER_NOT_PAID,
+    PAYGATE_TIER_ONE,
+    PAYGATE_TIER_TWO,
+    get_required_paygate_tier_for_model,
+)
 from src.core.config import config
-from src.core.model_resolver import resolve_model_name
+from src.core.model_resolver import extract_thinking_level, resolve_model_name
 from src.services.flow_client import FlowClient
 from src.services.generation_handler import MODEL_CONFIG
 
@@ -98,7 +104,8 @@ class ImageModelCatalogTests(unittest.TestCase):
     def test_current_default_and_lite_families_have_matching_variants(self):
         primary_prefix = "gemini-3.1-flash-image-"
         lite_prefix = "gemini-3.1-flash-lite-image-"
-        pro_prefix = "gemini-3.0-pro-image-"
+        nb3_prefix = "gemini-nano-banana-3-"
+        legacy_pro_prefix = "gemini-3.0-pro-image-"
         primary = {
             name: entry
             for name, entry in MODEL_CONFIG.items()
@@ -109,34 +116,69 @@ class ImageModelCatalogTests(unittest.TestCase):
             for name, entry in MODEL_CONFIG.items()
             if name.startswith(lite_prefix)
         }
-        pro = {
+        nb3_listed = {
             name: entry
             for name, entry in MODEL_CONFIG.items()
-            if name.startswith(pro_prefix)
+            if name.startswith(nb3_prefix) and entry.get("listed")
+        }
+        legacy_pro = {
+            name: entry
+            for name, entry in MODEL_CONFIG.items()
+            if name.startswith(legacy_pro_prefix)
         }
         self.assertEqual(len(primary), 15)
         self.assertEqual(len(lite), 15)
-        self.assertEqual(len(pro), 15)
+        self.assertEqual(len(nb3_listed), 15)
+        self.assertEqual(len(legacy_pro), 15)
         for name, entry in primary.items():
             counterpart = lite[name.replace(primary_prefix, lite_prefix, 1)]
-            pro_counterpart = pro[name.replace(primary_prefix, pro_prefix, 1)]
+            nb3_name = name.replace(primary_prefix, nb3_prefix, 1)
+            nb3_counterpart = nb3_listed[nb3_name]
+            legacy_pro_counterpart = legacy_pro[
+                name.replace(primary_prefix, legacy_pro_prefix, 1)
+            ]
             self.assertEqual(entry["model_name"], "BELUGA")
             self.assertEqual(counterpart["model_name"], "HARBOR_SEAL")
-            self.assertEqual(pro_counterpart["model_name"], "GEM_PIX_2")
+            self.assertEqual(nb3_counterpart["model_name"], "BELUGA_THINKING_MED")
+            self.assertEqual(
+                legacy_pro_counterpart["model_name"], "BELUGA_THINKING_MED"
+            )
             self.assertEqual(entry["aspect_ratio"], counterpart["aspect_ratio"])
-            self.assertEqual(entry["aspect_ratio"], pro_counterpart["aspect_ratio"])
+            self.assertEqual(entry["aspect_ratio"], nb3_counterpart["aspect_ratio"])
             self.assertEqual(entry.get("upsample"), counterpart.get("upsample"))
-            self.assertEqual(entry.get("upsample"), pro_counterpart.get("upsample"))
+            if name.endswith("-2k"):
+                # Nano Banana 3 generates 2K natively instead of post-upsampling
+                self.assertIsNone(nb3_counterpart.get("upsample"))
+                self.assertEqual(nb3_counterpart.get("image_resolution"), "2k")
+            elif name.endswith("-4k"):
+                self.assertEqual(
+                    nb3_counterpart.get("upsample"), "UPSAMPLE_IMAGE_RESOLUTION_4K"
+                )
+                self.assertEqual(nb3_counterpart.get("image_resolution"), "2k")
+            else:
+                self.assertIsNone(nb3_counterpart.get("upsample"))
+                self.assertEqual(nb3_counterpart.get("image_resolution"), "1k")
             self.assertTrue(entry["listed"])
             self.assertTrue(counterpart["listed"])
-            self.assertTrue(pro_counterpart["listed"])
-            self.assertEqual(pro_counterpart["display_name"], "Nano Banana Pro")
+            self.assertTrue(nb3_counterpart["listed"])
+            self.assertFalse(legacy_pro_counterpart["listed"])
+            self.assertEqual(nb3_counterpart["display_name"], "Nano Banana 3")
+            for level in ("low", "medium", "high"):
+                hidden_variant = MODEL_CONFIG[f"{nb3_name}-{level}"]
+                self.assertFalse(hidden_variant["listed"])
+                self.assertEqual(hidden_variant["thinking_level"], level)
         openai = {entry["id"] for entry in _get_openai_model_catalog()}
         gemini = _get_gemini_model_catalog()
-        self.assertTrue(set(primary) | set(lite) | set(pro) <= openai)
-        self.assertTrue(set(primary) | set(lite) | set(pro) <= set(gemini))
+        self.assertTrue(set(primary) | set(lite) | set(nb3_listed) <= openai)
+        self.assertTrue(set(primary) | set(lite) | set(nb3_listed) <= set(gemini))
+        self.assertTrue(set(legacy_pro).isdisjoint(openai))
         self.assertEqual(
-            MODEL_CONFIG["gemini-3.0-pro-image-landscape"]["model_name"], "GEM_PIX_2"
+            MODEL_CONFIG["gemini-nano-banana-3-landscape"]["model_name"],
+            "BELUGA_THINKING_MED",
+        )
+        self.assertEqual(
+            MODEL_CONFIG["gemini-3.0-pro-image-landscape"]["model_name"],
+            "BELUGA_THINKING_MED",
         )
 
     def test_catalog_only_references_current_image_fields(self):
@@ -146,7 +188,7 @@ class ImageModelCatalogTests(unittest.TestCase):
                 for entry in MODEL_CONFIG.values()
                 if entry["type"] == "image"
             },
-            {"BELUGA", "HARBOR_SEAL", "GEM_PIX_2"},
+            {"BELUGA", "HARBOR_SEAL", "BELUGA_THINKING_MED"},
         )
         for name in (
             "imagen-4.0-generate-preview-landscape",
@@ -154,7 +196,7 @@ class ImageModelCatalogTests(unittest.TestCase):
         ):
             self.assertNotIn(name, MODEL_CONFIG)
 
-    def test_lite_base_alias_resolves_ratio_and_upsample(self):
+    def test_lite_and_nano_banana_3_aliases_resolve_ratio_size_and_thinking(self):
         request = types.SimpleNamespace(
             generationConfig=types.SimpleNamespace(
                 aspectRatio="portrait",
@@ -167,12 +209,56 @@ class ImageModelCatalogTests(unittest.TestCase):
             model_config=MODEL_CONFIG,
         )
         self.assertEqual(resolved, "gemini-3.1-flash-lite-image-portrait-2k")
+        nb3_resolved = resolve_model_name(
+            "gemini-nano-banana-3",
+            request=request,
+            model_config=MODEL_CONFIG,
+        )
+        self.assertEqual(nb3_resolved, "gemini-nano-banana-3-portrait-2k")
+        nb3_high_resolved = resolve_model_name(
+            "nano-banana-3-high",
+            request=request,
+            model_config=MODEL_CONFIG,
+        )
+        self.assertEqual(nb3_high_resolved, "gemini-nano-banana-3-portrait-2k-high")
         pro_resolved = resolve_model_name(
             "nano-banana-pro",
             request=request,
             model_config=MODEL_CONFIG,
         )
-        self.assertEqual(pro_resolved, "gemini-3.0-pro-image-portrait-2k")
+        self.assertEqual(pro_resolved, "gemini-nano-banana-3-portrait-2k")
+
+        thinking_req = types.SimpleNamespace(
+            generationConfig=types.SimpleNamespace(
+                imageConfig=types.SimpleNamespace(thinkingLevel="HIGH")
+            )
+        )
+        self.assertEqual(
+            extract_thinking_level(thinking_req, model="gemini-nano-banana-3"),
+            "high",
+        )
+        self.assertEqual(
+            extract_thinking_level(None, model="gemini-nano-banana-3-landscape-2k-low"),
+            "low",
+        )
+        self.assertEqual(
+            get_required_paygate_tier_for_model(
+                "gemini-nano-banana-3-landscape-high"
+            ),
+            PAYGATE_TIER_NOT_PAID,
+        )
+        self.assertEqual(
+            get_required_paygate_tier_for_model(
+                "gemini-nano-banana-3-landscape-2k-high"
+            ),
+            PAYGATE_TIER_ONE,
+        )
+        self.assertEqual(
+            get_required_paygate_tier_for_model(
+                "gemini-nano-banana-3-landscape-4k-high"
+            ),
+            PAYGATE_TIER_TWO,
+        )
 
 
 class ImageModelRolloutTests(unittest.IsolatedAsyncioTestCase):
@@ -233,12 +319,18 @@ class ImageModelRolloutTests(unittest.IsolatedAsyncioTestCase):
                 )
 
     async def test_legacy_internal_key_is_updated_before_submission(self):
-        await self.generate("NARWHAL")
-        self.client._current_rpc.assert_awaited_once()
-        self.assertEqual(
-            self.client._current_rpc.call_args.kwargs["argument"][1][0][5],
-            "BELUGA",
-        )
+        for retired_key, expected_current in (
+            ("NARWHAL", "BELUGA"),
+            ("GEM_PIX_2", "BELUGA_THINKING_MED"),
+        ):
+            with self.subTest(retired_key=retired_key):
+                self.setUp()
+                await self.generate(retired_key)
+                self.client._current_rpc.assert_awaited_once()
+                self.assertEqual(
+                    self.client._current_rpc.call_args.kwargs["argument"][1][0][5],
+                    expected_current,
+                )
 
     async def test_retired_imagen_key_is_rejected_before_captcha(self):
         with self.assertRaisesRegex(ValueError, "Unsupported Flow image model"):
@@ -260,8 +352,8 @@ class ImageModelRolloutTests(unittest.IsolatedAsyncioTestCase):
                     await self.generate()
                 self.client._current_rpc.assert_awaited_once()
 
-    async def test_lite_and_pro_not_found_never_switch_model_family(self):
-        for model in ("HARBOR_SEAL", "GEM_PIX_2"):
+    async def test_lite_and_nano_banana_3_not_found_never_switch_model_family(self):
+        for model in ("HARBOR_SEAL", "BELUGA_THINKING_MED"):
             with self.subTest(model=model):
                 self.setUp()
                 self.client._current_rpc.side_effect = RuntimeError(
@@ -280,7 +372,7 @@ class ImageModelRolloutTests(unittest.IsolatedAsyncioTestCase):
             ("IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR", 4),
         )
         for mode in ("browser", "personal"):
-            for model in ("BELUGA", "HARBOR_SEAL", "GEM_PIX_2"):
+            for model in ("BELUGA", "HARBOR_SEAL", "BELUGA_THINKING_MED"):
                 for aspect, aspect_enum in aspects:
                     for references in (None, [{"name": "reference"}]):
                         with self.subTest(
@@ -321,8 +413,16 @@ class ImageModelRolloutTests(unittest.IsolatedAsyncioTestCase):
                             ][1][0]
                             self.assertEqual(request[5], model)
                             self.assertEqual(request[4], aspect_enum)
-                            self.assertEqual(len(request), 15 if references else 14)
-                            self.assertEqual(request[14:], [4] if references else [])
+                            if model == "BELUGA_THINKING_MED":
+                                self.assertEqual(len(request), 15)
+                                self.assertEqual(request[14:], [3])
+                            else:
+                                self.assertEqual(
+                                    len(request), 15 if references else 14
+                                )
+                                self.assertEqual(
+                                    request[14:], [4] if references else []
+                                )
                             self.assertEqual(
                                 request[2],
                                 [["reference", None, None, None, 1]]

@@ -42,92 +42,117 @@ MAX_RISK_FAILOVER_ATTEMPTS = 3
 
 # Model configuration
 MODEL_CONFIG = {
-    # 图片生成 - GEM_PIX_2 (Gemini 3.0 Pro)
+    # 图片生成 - 兼容旧名 gemini-3.0-pro-image-*（已映射至 Nano Banana 3 / BELUGA_THINKING_MED，默认不公开列出）
     "gemini-3.0-pro-image-landscape": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_LANDSCAPE",
+        "image_resolution": "1k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-portrait": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT",
+        "image_resolution": "1k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-square": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE",
+        "image_resolution": "1k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-four-three": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_LANDSCAPE_FOUR_THREE",
+        "image_resolution": "1k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-three-four": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+        "image_resolution": "1k",
+        "thinking_level": "medium",
     },
-    # 图片生成 - GEM_PIX_2 (Gemini 3.0 Pro) 2K 放大版
+    # 图片生成 - 兼容旧名 gemini-3.0-pro-image-*-2k（使用 Nano Banana 3 原生 2K）
     "gemini-3.0-pro-image-landscape-2k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_LANDSCAPE",
-        "upsample": "UPSAMPLE_IMAGE_RESOLUTION_2K",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-portrait-2k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT",
-        "upsample": "UPSAMPLE_IMAGE_RESOLUTION_2K",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-square-2k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE",
-        "upsample": "UPSAMPLE_IMAGE_RESOLUTION_2K",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-four-three-2k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_LANDSCAPE_FOUR_THREE",
-        "upsample": "UPSAMPLE_IMAGE_RESOLUTION_2K",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
     },
     "gemini-3.0-pro-image-three-four-2k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
-        "upsample": "UPSAMPLE_IMAGE_RESOLUTION_2K",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
     },
-    # 图片生成 - GEM_PIX_2 (Gemini 3.0 Pro) 4K 放大版
+    # 图片生成 - 兼容旧名 gemini-3.0-pro-image-*-4k（原生 2K + 4K 放大）
     "gemini-3.0-pro-image-landscape-4k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_LANDSCAPE",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
         "upsample": "UPSAMPLE_IMAGE_RESOLUTION_4K",
     },
     "gemini-3.0-pro-image-portrait-4k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
         "upsample": "UPSAMPLE_IMAGE_RESOLUTION_4K",
     },
     "gemini-3.0-pro-image-square-4k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
         "upsample": "UPSAMPLE_IMAGE_RESOLUTION_4K",
     },
     "gemini-3.0-pro-image-four-three-4k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_LANDSCAPE_FOUR_THREE",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
         "upsample": "UPSAMPLE_IMAGE_RESOLUTION_4K",
     },
     "gemini-3.0-pro-image-three-four-4k": {
         "type": "image",
-        "model_name": "GEM_PIX_2",
+        "model_name": "BELUGA_THINKING_MED",
         "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+        "image_resolution": "2k",
+        "thinking_level": "medium",
         "upsample": "UPSAMPLE_IMAGE_RESOLUTION_4K",
     },
     # 图片生成 - BELUGA (Nano Banana 2.1)
@@ -1144,13 +1169,40 @@ def _apply_current_flow_model_catalog():
             lite_entry,
             "Nano Banana 2 Lite",
         )
-        pro_entry = dict(entry)
-        pro_entry["model_name"] = "GEM_PIX_2"
-        register(
-            model_id.replace("gemini-3.1-flash-image-", "gemini-3.0-pro-image-", 1),
-            pro_entry,
-            "Nano Banana Pro",
+        nb3_id = model_id.replace(
+            "gemini-3.1-flash-image-", "gemini-nano-banana-3-", 1
         )
+        nb3_entry = dict(entry)
+        nb3_entry["model_name"] = "BELUGA_THINKING_MED"
+        nb3_entry["thinking_level"] = "medium"
+        if model_id.endswith("-2k"):
+            # Nano Banana 3 supports native 2K generation via protobuf field 18
+            # without a second post-generation upsample RPC.
+            nb3_entry.pop("upsample", None)
+            nb3_entry["image_resolution"] = "2k"
+        elif model_id.endswith("-4k"):
+            nb3_entry["image_resolution"] = "2k"
+            nb3_entry["upsample"] = "UPSAMPLE_IMAGE_RESOLUTION_4K"
+        else:
+            nb3_entry["image_resolution"] = "1k"
+        register(nb3_id, nb3_entry, "Nano Banana 3")
+
+        # Hidden thinking-level suffix aliases (-low / -medium / -high)
+        for level in ("low", "medium", "high"):
+            level_entry = dict(nb3_entry)
+            level_entry["listed"] = False
+            level_entry["display_name"] = f"Nano Banana 3 ({level.capitalize()})"
+            level_entry["thinking_level"] = level
+            MODEL_CONFIG[f"{nb3_id}-{level}"] = level_entry
+
+        # Keep legacy gemini-3.0-pro-image-* entries unlisted, forwarded to Nano Banana 3
+        legacy_pro_id = model_id.replace(
+            "gemini-3.1-flash-image-", "gemini-3.0-pro-image-", 1
+        )
+        legacy_pro_entry = dict(nb3_entry)
+        legacy_pro_entry["listed"] = False
+        legacy_pro_entry["display_name"] = "Nano Banana 3"
+        MODEL_CONFIG[legacy_pro_id] = legacy_pro_entry
 
     def t2v(model_key: str, aspect_ratio: str) -> Dict[str, Any]:
         return _make_t2v_config(
@@ -1627,6 +1679,7 @@ class GenerationHandler:
         stream: bool = False,
         base_url_override: Optional[str] = None,
         video_media_id: Optional[str] = None,
+        thinking_level: Optional[str] = None,
     ) -> AsyncGenerator:
         """统一生成入口
 
@@ -1681,6 +1734,8 @@ class GenerationHandler:
             "prompt": prompt_for_log,
             "has_images": images is not None and len(images) > 0,
         }
+        if thinking_level:
+            request_payload["thinking_level"] = thinking_level
         debug_logger.log_info(
             f"[GENERATION] 开始生成 - 模型: {model}, 类型: {generation_type}, Prompt: {prompt[:50]}..."
         )
@@ -1879,6 +1934,7 @@ class GenerationHandler:
                         response_state=response_state,
                         request_log_state=request_log_state,
                         pending_token_state=pending_token_state,
+                        thinking_level=thinking_level,
                     ):
                         yield chunk
                 else:  # video
@@ -2201,6 +2257,7 @@ class GenerationHandler:
         response_state: Optional[Dict[str, Any]] = None,
         request_log_state: Optional[Dict[str, Any]] = None,
         pending_token_state: Optional[Dict[str, bool]] = None,
+        thinking_level: Optional[str] = None,
     ) -> AsyncGenerator:
         """处理图片生成 (同步返回)"""
 
@@ -2291,7 +2348,34 @@ class GenerationHandler:
                     progress=progress,
                 )
 
+            model_name = model_config["model_name"]
+            image_resolution = model_config.get("image_resolution")
+            effective_thinking_level = (
+                thinking_level or model_config.get("thinking_level")
+            )
+            if (
+                model_name.startswith("BELUGA_THINKING")
+                and normalized_tier == PAYGATE_TIER_NOT_PAID
+                and effective_thinking_level
+                and effective_thinking_level != "medium"
+            ):
+                debug_logger.log_info(
+                    f"[GENERATION] Free 账号仅支持 Nano Banana 3 medium 思考档位，"
+                    f"已从 {effective_thinking_level} 调整为 medium"
+                )
+                effective_thinking_level = "medium"
+            if image_trace is not None:
+                if effective_thinking_level:
+                    image_trace["thinking_level"] = effective_thinking_level
+                if image_resolution:
+                    image_trace["image_resolution"] = image_resolution
+
             generate_started_at = time.time()
+            extra_generate_kwargs: Dict[str, Any] = {}
+            if effective_thinking_level is not None:
+                extra_generate_kwargs["thinking_level"] = effective_thinking_level
+            if image_resolution is not None:
+                extra_generate_kwargs["image_resolution"] = image_resolution
             (
                 result,
                 generation_session_id,
@@ -2300,13 +2384,14 @@ class GenerationHandler:
                 at=token.at,
                 project_id=project_id,
                 prompt=prompt,
-                model_name=model_config["model_name"],
+                model_name=model_name,
                 aspect_ratio=model_config["aspect_ratio"],
                 image_inputs=image_inputs,
                 token_id=token.id,
                 token_image_concurrency=token.image_concurrency,
                 progress_callback=_image_progress_callback,
                 google_cookies=getattr(token, "google_cookies", None),
+                **extra_generate_kwargs,
             )
             if image_trace is not None:
                 image_trace["generate_api_ms"] = int(
@@ -2546,6 +2631,11 @@ class GenerationHandler:
                     }
 
             local_url = image_url
+            native_res_label = (
+                "2K"
+                if str(model_config.get("image_resolution") or "").lower() == "2k"
+                else "1K"
+            )
             cache_started_at = time.time()
             if config.cache_enabled:
                 await self._update_request_log_progress(
@@ -2555,7 +2645,10 @@ class GenerationHandler:
                     progress=90,
                 )
                 if stream:
-                    yield self._create_stream_chunk("正在缓存 1K 图片文件...\n")
+                    if native_res_label == "2K":
+                        yield self._create_stream_chunk("缓存 2K 图片中...\n")
+                    else:
+                        yield self._create_stream_chunk("正在缓存 1K 图片文件...\n")
                 try:
                     cached_filename = await self.file_cache.download_and_cache(
                         image_url, "image"
@@ -2564,11 +2657,16 @@ class GenerationHandler:
                         f"{self._get_base_url(response_state)}/tmp/{cached_filename}"
                     )
                     if stream:
-                        yield self._create_stream_chunk(
-                            "✅ 1K 图片缓存成功,准备返回缓存地址...\n"
-                        )
+                        if native_res_label == "2K":
+                            yield self._create_stream_chunk("✅ 2K 图片缓存成功\n")
+                        else:
+                            yield self._create_stream_chunk(
+                                "✅ 1K 图片缓存成功,准备返回缓存地址...\n"
+                            )
                 except Exception as e:
-                    debug_logger.log_error(f"Failed to cache 1K image: {str(e)}")
+                    debug_logger.log_error(
+                        f"Failed to cache {native_res_label} image: {str(e)}"
+                    )
                     local_url = image_url
                     if stream:
                         cache_error = self._normalize_error_message(e, max_length=120)
