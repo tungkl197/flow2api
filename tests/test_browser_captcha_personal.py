@@ -1092,6 +1092,66 @@ class PersonalCookieTargetTests(unittest.IsolatedAsyncioTestCase):
             [7, None],
         )
 
+    def test_bootstrap_candidate_urls_enable_trusted_types(self):
+        service = BrowserCaptchaService(MagicMock())
+        self.assertEqual(
+            service._get_recaptcha_bootstrap_candidate_urls(
+                "recaptcha/enterprise.js", website_key="site-key"
+            ),
+            [
+                "https://www.recaptcha.net/recaptcha/enterprise.js?render=site-key&trustedtypes=true",
+                "https://www.google.com/recaptcha/enterprise.js?render=site-key&trustedtypes=true",
+            ],
+        )
+        self.assertEqual(
+            service._get_recaptcha_bootstrap_candidate_urls("recaptcha/enterprise.js"),
+            [
+                "https://www.recaptcha.net/recaptcha/enterprise.js?trustedtypes=true",
+                "https://www.google.com/recaptcha/enterprise.js?trustedtypes=true",
+            ],
+        )
+
+    def test_flow_osid_is_not_mirrored_and_dot_google_avoids_www_shadow(self):
+        cookies = BrowserCaptchaService._build_personal_cookie_targets(
+            self._flow_cookie_export()
+        )
+        self.assertEqual(
+            self._targets(cookies, "__Secure-OSID"),
+            ["https://flow.google.com/"],
+        )
+        self.assertEqual(
+            self._targets(cookies, "SID"),
+            [".google.com", "https://www.recaptcha.net/"],
+        )
+
+    async def test_persist_context_cookies_filters_mirrored_shadows(self):
+        service = BrowserCaptchaService(MagicMock())
+        service.db = types.SimpleNamespace(update_token=AsyncMock())
+        resident_info = ResidentTabInfo(
+            tab=_ClosableFakeTab(), slot_id="slot-1", browser_context_id="ctx-1"
+        )
+        service._get_browser_cookies = AsyncMock(
+            return_value=[
+                {"name": "SID", "value": "sid-dot", "domain": ".google.com", "path": "/", "secure": True},
+                {"name": "SID", "value": "sid-stale", "domain": "www.google.com", "path": "/", "secure": True},
+                {"name": "SID", "value": "sid-rc", "domain": "www.recaptcha.net", "path": "/", "secure": True},
+                {"name": "__Secure-OSID", "value": "osid-flow", "domain": "flow.google.com", "path": "/", "secure": True},
+                {"name": "__Secure-OSID", "value": "osid-bad", "domain": "www.google.com", "path": "/", "secure": True},
+            ]
+        )
+        service._load_token_cookie = AsyncMock(return_value="[]")
+
+        persisted = await service._persist_context_cookies_to_token(
+            resident_info, 5, label="shadow_filter_test"
+        )
+
+        self.assertTrue(persisted)
+        saved = json.loads(service.db.update_token.await_args.kwargs["google_cookies"])
+        self.assertEqual(len(saved), 2)
+        self.assertNotIn("sid-stale", json.dumps(saved))
+        self.assertNotIn("sid-rc", json.dumps(saved))
+        self.assertNotIn("osid-bad", json.dumps(saved))
+
 
 if __name__ == "__main__":
     unittest.main()

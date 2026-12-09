@@ -250,6 +250,32 @@ class RecaptchaCspBrowserTests(unittest.IsolatedAsyncioTestCase):
         finally:
             release.set()
 
+    async def test_personal_bootstrap_loads_under_trusted_types_and_nonce_csp(self):
+        from src.services.browser_captcha_personal import BrowserCaptchaService
+
+        page, requests = await self.make_page(
+            failed_hosts=("www.recaptcha.net",),
+            nested_script=True,
+        )
+        errors = []
+        page.on("pageerror", lambda error: errors.append(error))
+
+        personal_service = object.__new__(BrowserCaptchaService)
+
+        async def fake_tab_evaluate(tab, expression, **_kwargs):
+            return await tab.evaluate(f"() => ({expression})")
+
+        personal_service._tab_evaluate = fake_tab_evaluate
+        await personal_service._inject_recaptcha_bootstrap_script(
+            page,
+            script_path="recaptcha/enterprise.js",
+            website_key="site-key",
+            label="test_personal_csp",
+        )
+        self.assertTrue(await self.solver._poll_enterprise_ready(page, 2000))
+        self.assertIn("https://www.gstatic.com/recaptcha/runtime.js", requests)
+        self.assertFalse(errors)
+
 
 if __name__ == "__main__":
     unittest.main()

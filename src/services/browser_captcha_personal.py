@@ -6918,24 +6918,23 @@ class BrowserCaptchaService:
         normalized = str(host or "").strip().lower()
         if not normalized:
             return True
-        return (
-            normalized == "google.com"
-            or normalized == "www.google.com"
-            or normalized.endswith(".google.com")
-            or normalized == "recaptcha.net"
-            or normalized == "www.recaptcha.net"
-            or normalized.endswith(".recaptcha.net")
-        )
+        return normalized in {
+            "google.com",
+            "www.google.com",
+            "recaptcha.net",
+            "www.recaptcha.net",
+        }
 
     @classmethod
     def _expand_google_family_cookie_targets(
         cls, browser_cookies: list[Dict[str, Any]]
     ) -> list[Dict[str, Any]]:
-        """将 Google 系 Cookie 以 `SameSite=None` 镜像到 google/recaptcha 目标。
+        """将 Google 账号系 Cookie 以 `SameSite=None` 镜像到 google/recaptcha 目标。
 
-        以下 Cookie 保留原样注入：带显式 domain 的、非 Google 系的，以及仅作用于
-        镜像目标之外主机的 hostOnly Cookie（如 flow.google.com 的 OSID），
-        否则这些 Cookie 会在注入时丢失，导致 Flow 页面登录态失效。
+        以下 Cookie 保留原样注入且不跨主机镜像：仅作用于 `flow.google.com` 的会话
+        Cookie（如 `OSID` / `__Secure-OSID`）及分析 Cookie。若把 `flow.google.com`
+        的 `OSID` 镜像到 `www.google.com`，Google 前端在请求
+        `/recaptcha/enterprise/anchor` 时会直接返回 HTTP 401。
         """
         expanded: list[Dict[str, Any]] = []
         seen: set[str] = set()
@@ -6950,9 +6949,37 @@ class BrowserCaptchaService:
             expanded.append(cookie)
 
         for cookie in browser_cookies:
+            name = str(cookie.get("name") or "").strip()
             scope_host = cls._extract_cookie_scope_host(cookie)
             explicit_domain = str(cookie.get("domain") or "").strip()
-            google_family_scope = cls._is_google_family_cookie_host(scope_host)
+            normalized_explicit_domain = explicit_domain.lstrip(".").lower()
+
+            if name in {"OSID", "__Secure-OSID"}:
+                if not scope_host or scope_host == "flow.google.com":
+                    append_cookie(cookie)
+                continue
+
+            # accounts.google.com 的 LSID / __Host-1PLSID / __Host-GAPS 与登录浏览器
+            # profile 设备密钥绑定；注入到临时打码 profile 会在 RotateCookiesPage 触发
+            # Google 服务端立刻吊销整套 SID/OSID 会话，因此绝不注入。
+            if (
+                scope_host == "accounts.google.com"
+                or scope_host.endswith(".accounts.google.com")
+                or name
+                in {
+                    "LSID",
+                    "__Host-1PLSID",
+                    "__Host-3PLSID",
+                    "__Host-GAPS",
+                    "ACCOUNT_CHOOSER",
+                    "SMSV",
+                }
+            ):
+                continue
+
+            google_family_scope = cls._is_google_family_cookie_host(scope_host) and not name.startswith(
+                ("_ga", "_gid", "_gat")
+            )
 
             if (
                 explicit_domain
@@ -6972,10 +6999,23 @@ class BrowserCaptchaService:
             mirrored_cookie["sameSite"] = "None"
             mirrored_cookie["secure"] = True
             for target_url in PERSONAL_GOOGLE_FAMILY_COOKIE_MIRROR_URLS:
+                target_host = str(urlparse(target_url).hostname or "").strip().lower()
+                # 已带 `.google.com` 域的 Cookie 天然覆盖 `www.google.com`，
+                # 再注入一份 hostOnly `www.google.com` 会产生同名影子 Cookie 并在轮换后失步导致 401。
+                if normalized_explicit_domain == "google.com" and (
+                    target_host == "google.com"
+                    or target_host.endswith(".google.com")
+                ):
+                    continue
+                if normalized_explicit_domain == "recaptcha.net" and (
+                    target_host == "recaptcha.net"
+                    or target_host.endswith(".recaptcha.net")
+                ):
+                    continue
                 append_cookie(
                     {
-                    **mirrored_cookie,
-                    "url": target_url,
+                        **mirrored_cookie,
+                        "url": target_url,
                     }
                 )
 
@@ -7627,7 +7667,7 @@ class BrowserCaptchaService:
                 label=f"context_cookie_persist_get:{label}",
                 browser_context_id=browser_context_id,
             )
-            serialized_cookies = [
+            raw_serialized_cookies = [
                 normalized_cookie
                 for normalized_cookie in (
                     self._serialize_browser_cookie_for_storage(cookie)
@@ -7635,6 +7675,33 @@ class BrowserCaptchaService:
                 )
                 if normalized_cookie
             ]
+            dot_google_cookie_names = {
+                str(item.get("name") or "").strip()
+                for item in raw_serialized_cookies
+                if str(item.get("domain") or "").strip().lower() == ".google.com"
+            }
+            serialized_cookies = []
+            for item in raw_serialized_cookies:
+                item_name = str(item.get("name") or "").strip()
+                scope_host = self._extract_cookie_scope_host(item)
+                raw_domain = str(item.get("domain") or "").strip().lower()
+                # 不把运行时镜像到 recaptcha.net 的影子 Cookie 写回账号存储
+                if scope_host == "recaptcha.net" or scope_host.endswith(".recaptcha.net"):
+                    continue
+                # OSID / __Secure-OSID 仅属于 flow.google.com，绝不能写回其他主机
+                if item_name in {"OSID", "__Secure-OSID"} and scope_host not in {
+                    "",
+                    "flow.google.com",
+                }:
+                    continue
+                # 已有 `.google.com` 域 Cookie 时，忽略 `www.google.com` hostOnly 影子副本
+                if (
+                    item_name in dot_google_cookie_names
+                    and scope_host == "www.google.com"
+                    and raw_domain != ".google.com"
+                ):
+                    continue
+                serialized_cookies.append(item)
             if not serialized_cookies:
                 return False
 
@@ -9368,7 +9435,11 @@ class BrowserCaptchaService:
         normalized_path = script_path.lstrip("/")
         # 默认优先 recaptcha.net；google.com 仅作为回退。
         hosts = ["https://www.recaptcha.net", "https://www.google.com"]
-        suffix = f"?render={website_key}" if website_key else ""
+        suffix = (
+            f"?render={website_key}&trustedtypes=true"
+            if website_key
+            else "?trustedtypes=true"
+        )
         return [f"{host}/{normalized_path}{suffix}" for host in hosts]
 
     async def _resolve_personal_proxy_download_url(self) -> Optional[str]:
@@ -9942,6 +10013,9 @@ class BrowserCaptchaService:
             (() => {{
                 const forceRemote = {json.dumps(force_remote)};
                 const stateKey = '__flow2apiRecaptchaBootstrapState';
+                const policyKey = '__flow2apiRecaptchaScriptURLPolicy';
+                const ownedAttr = 'data-flow2api-recaptcha';
+                const ownedSelector = `script[${{ownedAttr}}="1"]`;
                 const scriptTimeoutMs = 8000;
                 const now = () => Date.now();
                 const ensureState = () => {{
@@ -9972,9 +10046,21 @@ class BrowserCaptchaService:
                     state.finishedAt = now();
                     return;
                 }}
+                const nonceNode =
+                    Array.from(document.scripts || []).find(
+                        (node) => node && (node.nonce || node.getAttribute('nonce'))
+                    ) ||
+                    Array.from(
+                        document.querySelectorAll('script[nonce], style[nonce], link[nonce]')
+                    ).find(
+                        (node) => node && (node.nonce || node.getAttribute('nonce'))
+                    );
+                const pageNonce = nonceNode
+                    ? String(nonceNode.nonce || nonceNode.getAttribute('nonce') || '')
+                    : '';
                 if (forceRemote) {{
                     document
-                        .querySelectorAll('script[src*="recaptcha"]')
+                        .querySelectorAll(ownedSelector)
                         .forEach((node) => node.remove());
                     state.status = 'idle';
                     state.url = '';
@@ -9986,10 +10072,40 @@ class BrowserCaptchaService:
                     state.status === 'loading'
                 ) {{
                     return;
-                }} else if (document.querySelector('script[src*="recaptcha"]')) {{
-                    document
-                        .querySelectorAll('script[src*="recaptcha"]')
-                        .forEach((node) => node.remove());
+                }} else {{
+                    const nativeScript = document.querySelector(
+                        `script[src*="recaptcha"]:not([${{ownedAttr}}="1"])`
+                    );
+                    if (nativeScript && state.status === 'idle') {{
+                        state.status = 'loading';
+                        state.url = String(nativeScript.src || 'native');
+                        state.error = '';
+                        state.startedAt = now();
+                        state.finishedAt = 0;
+                        setTimeout(() => {{
+                            const readyNow =
+                                typeof grecaptcha !== 'undefined' &&
+                                (
+                                    typeof grecaptcha.execute === 'function' ||
+                                    (
+                                        typeof grecaptcha.enterprise !== 'undefined' &&
+                                        typeof grecaptcha.enterprise.execute === 'function'
+                                    )
+                                );
+                            if (readyNow) {{
+                                state.status = 'ready';
+                                state.finishedAt = now();
+                            }} else if (state.status === 'loading' && state.attempts === 0) {{
+                                loadScript(0);
+                            }}
+                        }}, 4000);
+                        return;
+                    }}
+                    if (document.querySelector(ownedSelector)) {{
+                        document
+                            .querySelectorAll(ownedSelector)
+                            .forEach((node) => node.remove());
+                    }}
                 }}
                 const urls = {json.dumps(candidate_urls)};
                 const parent = document.head || document.documentElement || document.body;
@@ -9999,6 +10115,26 @@ class BrowserCaptchaService:
                     state.finishedAt = now();
                     return;
                 }}
+                const assignScriptSrc = (script, url) => {{
+                    try {{
+                        script.src = url;
+                        return;
+                    }} catch (directError) {{
+                        if (
+                            !window.trustedTypes ||
+                            typeof window.trustedTypes.createPolicy !== 'function'
+                        ) {{
+                            throw directError;
+                        }}
+                    }}
+                    if (!window[policyKey]) {{
+                        window[policyKey] = window.trustedTypes.createPolicy(
+                            'flow2api-recaptcha',
+                            {{ createScriptURL: (value) => value }}
+                        );
+                    }}
+                    script.src = window[policyKey].createScriptURL(url);
+                }};
                 const loadScript = (index) => {{
                     if (index >= urls.length) {{
                         state.status = 'error';
@@ -10015,32 +10151,51 @@ class BrowserCaptchaService:
                     state.finishedAt = 0;
                     state.attempts = Number(state.attempts || 0) + 1;
                     const script = document.createElement('script');
-                    script.src = urls[index];
+                    script.setAttribute(ownedAttr, '1');
+                    if (pageNonce) {{
+                        try {{
+                            script.setAttribute('nonce', pageNonce);
+                        }} catch (nonceAttrError) {{}}
+                        script.nonce = pageNonce;
+                    }}
                     script.async = true;
                     let settled = false;
+                    let timer = null;
                     const finish = (status, error) => {{
                         if (settled) return;
                         settled = true;
+                        if (timer !== null) {{
+                            clearTimeout(timer);
+                            timer = null;
+                        }}
                         state.status = status;
                         state.error = error ? String(error) : '';
                         state.finishedAt = now();
                     }};
-                    const timer = setTimeout(() => {{
+                    timer = setTimeout(() => {{
                         script.remove();
                         finish('timeout', `script load timeout: ${{urls[index]}}`);
                         loadScript(index + 1);
                     }}, scriptTimeoutMs);
                     script.onload = () => {{
-                        clearTimeout(timer);
                         finish('loaded', '');
                     }};
                     script.onerror = () => {{
-                        clearTimeout(timer);
                         script.remove();
                         finish('error', `script load error: ${{urls[index]}}`);
                         loadScript(index + 1);
                     }};
-                    parent.appendChild(script);
+                    try {{
+                        assignScriptSrc(script, urls[index]);
+                        parent.appendChild(script);
+                    }} catch (injectError) {{
+                        script.remove();
+                        finish(
+                            'error',
+                            `script inject error (${{urls[index]}}): ${{injectError && injectError.message ? injectError.message : injectError}}`
+                        );
+                        loadScript(index + 1);
+                    }}
                 }};
                 loadScript(0);
             }})()
@@ -11359,32 +11514,86 @@ class BrowserCaptchaService:
         """
         normalized_action = str(action or "IMAGE_GENERATION").strip().upper()
         normalized_project_id = str(project_id or "").strip()
-        if normalized_action != "CHAT_GENERATION" or not normalized_project_id:
-            await self._wait_for_recaptcha(tab)
-
-        if normalized_action == "CHAT_GENERATION" and normalized_project_id:
-            await self._apply_trusted_recaptcha_hook(
-                tab, label=f"direct_project:{normalized_project_id}"
+        if normalized_project_id:
+            target_project_url = (
+                f"https://flow.google.com/project/{normalized_project_id}"
             )
-            await self._tab_get(
-                tab,
-                PERSONAL_COOKIE_PREBIND_URL,
-                label=f"direct_project_reset:{normalized_project_id}",
-                timeout_seconds=self._navigation_timeout_seconds,
-            )
-            await self._tab_get(
-                tab,
-                f"https://flow.google.com/project/{normalized_project_id}",
-                label=f"direct_project_open:{normalized_project_id}",
-                timeout_seconds=self._navigation_timeout_seconds,
-            )
-            await self._wait_for_document_ready(
-                tab, retries=30, interval_seconds=0.5
-            )
-            await self._apply_trusted_recaptcha_hook(
-                tab, label=f"direct_project_ready:{normalized_project_id}"
-            )
-            await self._wait_for_recaptcha(tab)
+            needs_project_navigation = normalized_action == "CHAT_GENERATION"
+            if not needs_project_navigation:
+                try:
+                    current_url = str(
+                        await self._tab_evaluate(
+                            tab,
+                            "location.href || ''",
+                            label=f"check_project_url:{normalized_project_id}",
+                            timeout_seconds=2.5,
+                        )
+                        or ""
+                    ).strip()
+                except Exception:
+                    current_url = ""
+                needs_project_navigation = (
+                    f"/project/{normalized_project_id}" not in current_url
+                )
+            if needs_project_navigation:
+                await self._apply_trusted_recaptcha_hook(
+                    tab, label=f"direct_project:{normalized_project_id}"
+                )
+                if normalized_action == "CHAT_GENERATION":
+                    await self._tab_get(
+                        tab,
+                        PERSONAL_COOKIE_PREBIND_URL,
+                        label=f"direct_project_reset:{normalized_project_id}",
+                        timeout_seconds=self._navigation_timeout_seconds,
+                    )
+                await self._tab_get(
+                    tab,
+                    target_project_url,
+                    label=f"direct_project_open:{normalized_project_id}",
+                    timeout_seconds=self._navigation_timeout_seconds,
+                )
+                await self._wait_for_document_ready(
+                    tab, retries=30, interval_seconds=0.5
+                )
+                await self._apply_trusted_recaptcha_hook(
+                    tab, label=f"direct_project_ready:{normalized_project_id}"
+                )
+                if normalized_action != "CHAT_GENERATION":
+                    warmup_seconds = max(
+                        1.5,
+                        min(
+                            6.0,
+                            float(
+                                getattr(
+                                    config, "browser_flow_page_warmup_seconds", 3.0
+                                )
+                                or 3.0
+                            ),
+                        ),
+                    )
+                    try:
+                        await self._tab_evaluate(
+                            tab,
+                            """
+                            (() => {
+                                try {
+                                    window.focus();
+                                    window.dispatchEvent(new Event('focus'));
+                                    document.dispatchEvent(new MouseEvent('mousemove', {
+                                        bubbles: true,
+                                        clientX: Math.max(48, Math.floor((window.innerWidth || 1280) * 0.42)),
+                                        clientY: Math.max(48, Math.floor((window.innerHeight || 720) * 0.36))
+                                    }));
+                                } catch (e) {}
+                            })()
+                            """,
+                            label=f"direct_project_warmup:{normalized_project_id}",
+                            timeout_seconds=2.5,
+                        )
+                    except Exception:
+                        pass
+                    await tab.sleep(warmup_seconds)
+        await self._wait_for_recaptcha(tab)
 
         execute_timeout_ms = int(max(1000, self._solve_timeout_seconds * 1000))
         script = build_recaptcha_execute_script(
@@ -11419,9 +11628,15 @@ class BrowserCaptchaService:
             if normalized_action == "CHAT_GENERATION"
             else None
         )
+        captured_flag = (
+            bool((execute_result.get("debug") or {}).get("captured"))
+            if isinstance(execute_result, dict)
+            else False
+        )
         debug_logger.log_info(
             "[BrowserCaptcha] ✅ trusted reCAPTCHA Token获取成功 "
             f"(action={normalized_action}, 长度={len(token)}, "
+            f"captured={'yes' if captured_flag else 'no'}, "
             f"session={'yes' if session_id else 'no'})"
         )
         return {"token": token, "session_id": session_id}

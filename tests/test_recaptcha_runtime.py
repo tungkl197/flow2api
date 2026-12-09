@@ -357,6 +357,32 @@ const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
             """,
         )
 
+    def test_dec2026_arrow_hijack_wrapper_is_captured_and_not_called_directly(self):
+        self.run_contract(
+            TRUSTED_RECAPTCHA_HOOK_SOURCE
+            + r"""
+            globalThis.actions = [];
+            const oyb = new WeakMap();
+            const c = {
+              execute(key, options) {
+                actions.push(options && options.action);
+                return Promise.resolve('captcha-v3');
+              }
+            };
+            globalThis.grecaptcha = { enterprise: c };
+            const e = c.execute.bind(c);
+            oyb.set(c, e);
+            const d = f => e(f, { action: 'extension_hijack_detected' });
+            Object.defineProperty(c, 'execute', { value: d, configurable: false, writable: false });
+            """,
+            r"""
+            if (!result.ok || result.token !== 'captcha-v3') throw Error(JSON.stringify(result));
+            if (JSON.stringify(actions) !== JSON.stringify(['IMAGE_GENERATION'])) {
+              throw Error('unexpected actions: ' + JSON.stringify(actions));
+            }
+            """,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

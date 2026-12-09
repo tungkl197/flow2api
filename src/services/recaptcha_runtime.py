@@ -30,6 +30,43 @@ TRUSTED_RECAPTCHA_HOOK_SOURCE = r"""
         return bound;
     };
 
+    if (typeof WeakMap === 'function' && WeakMap.prototype && typeof WeakMap.prototype.set === 'function') {
+        const originalWeakMapSet = WeakMap.prototype.set;
+        WeakMap.prototype.set = function(key, value) {
+            try {
+                const enterprise = window.grecaptcha && window.grecaptcha.enterprise;
+                if (
+                    !window[storageKey] &&
+                    enterprise &&
+                    key === enterprise &&
+                    typeof value === 'function' &&
+                    !String(value).includes('extension_hijack_detected')
+                ) {
+                    window[storageKey] = value;
+                }
+            } catch (error) {}
+            return originalWeakMapSet.call(this, key, value);
+        };
+    }
+
+    const originalDefineProperty = Object.defineProperty;
+    Object.defineProperty = function(target, prop, descriptor) {
+        try {
+            const enterprise = window.grecaptcha && window.grecaptcha.enterprise;
+            if (
+                !window[storageKey] &&
+                enterprise &&
+                target === enterprise &&
+                prop === 'execute' &&
+                typeof target.execute === 'function' &&
+                !String(target.execute).includes('extension_hijack_detected')
+            ) {
+                window[storageKey] = originalBind.call(target.execute, target);
+            }
+        } catch (error) {}
+        return originalDefineProperty.call(this, target, prop, descriptor);
+    };
+
     // New Flow replaces the public execute wrapper with an assignment that
     // overwrites the caller action by extension_hijack_detected. Preserve the
     // requested action when that exact assignment shape is used.
@@ -81,12 +118,17 @@ RECAPTCHA_EXECUTE_SOURCE = r"""(async (siteKey, requestedAction, timeoutMs) => {
             if (enterprise && typeof enterprise.execute === 'function') {
                 let executeSource = '';
                 try { executeSource = String(enterprise.execute); } catch (error) {}
-                if (
-                    executeSource.includes('extension_hijack_detected') &&
-                    !debug.actionGuard
-                ) {
-                    // Both public paths use the same wrapper and require the guard.
-                    errors.push('trusted reCAPTCHA action guard is unavailable');
+                const isHijackWrapper = executeSource.includes('extension_hijack_detected');
+                const usesObjectAssignHijack =
+                    isHijackWrapper &&
+                    (executeSource.includes('Object.assign') || executeSource.includes('.assign('));
+                if (isHijackWrapper && (!debug.actionGuard || !usesObjectAssignHijack)) {
+                    // Dec 2026 Flow defines `f => e(f, {action: "extension_hijack_detected"})`
+                    // without Object.assign; calling public execute directly would send
+                    // `extension_hijack_detected` and trigger PUBLIC_ERROR_UNUSUAL_ACTIVITY.
+                    if (typeof captured !== 'function') {
+                        errors.push('trusted reCAPTCHA action guard is unavailable');
+                    }
                 } else {
                     strategies.push(['direct', () => enterprise.execute.call(
                         enterprise, siteKey, {action: requestedAction}
